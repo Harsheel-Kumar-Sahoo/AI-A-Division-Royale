@@ -1,0 +1,89 @@
+/* touch.css - virtual joystick + action buttons. Sizes use vh so they fit any landscape phone. */
+
+#touch-layer {
+  --sr: env(safe-area-inset-right, 0px);
+  --sl: env(safe-area-inset-left, 0px);
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s;
+}
+#touch-layer.visible { opacity: 1; visibility: visible; }
+
+/* Invisible area where the joystick can be started (left side, below the top bar) */
+.tc-zone {
+  position: absolute;
+  left: 0;
+  top: 22%;
+  width: 45%;
+  bottom: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tc-joy-base {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.tc-joy-base.active { opacity: 0.85; }
+.tc-joy-knob {
+  position: absolute;
+  left: 28%;
+  top: 28%;
+  width: 44%;
+  height: 44%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  border: 3px solid rgba(255, 255, 255, 0.7);
+}
+
+.tc-btn {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.6);
+  background: rgba(20, 20, 40, 0.38);
+  color: #fff;
+  font-family: var(--font-ui);
+  font-weight: 900;
+  opacity: 0.62;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tc-btn .tc-ico { font-size: 5.2vh; line-height: 1; }
+.tc-btn .tc-txt { font-size: 1.9vh; letter-spacing: 0.5px; margin-top: 0.4vh; }
+.tc-btn.down {
+  background: rgba(255, 217, 61, 0.6);
+  transform: scale(0.93);
+  opacity: 0.95;
+}
+
+.tc-btn[data-action="punch"]   { width: 22vh; height: 22vh; right: calc(6vh + var(--sr));  bottom: 7vh; }
+.tc-btn[data-action="kick"]    { width: 18vh; height: 18vh; right: calc(31vh + var(--sr)); bottom: 5vh; }
+.tc-btn[data-action="special"] { width: 18vh; height: 18vh; right: calc(12vh + var(--sr)); bottom: 32vh; }
+.tc-btn[data-action="jump"]    { width: 17vh; height: 17vh; right: calc(33vh + var(--sr)); bottom: 28vh; }
+.tc-btn[data-action="block"]   { width: 17vh; height: 17vh; right: calc(53vh + var(--sr)); bottom: 10vh; }
+
+.tc-btn.tc-pause {
+  width: 44px;
+  height: 44px;
+  right: calc(60px + var(--sr));
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  border-radius: 12px;
+  font-size: 20px;
+}

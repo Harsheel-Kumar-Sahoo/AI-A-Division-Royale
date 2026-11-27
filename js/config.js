@@ -1,0 +1,177 @@
+// config.js - ALL balance numbers and tunables live here in one editable CONFIG object.
+// Imports: nothing. Exports: CONFIG (named).
+
+export const CONFIG = {
+  title: 'SCHOOL BRAWL',
+  version: '0.1.0 (Stage 1)',
+  storagePrefix: 'schoolBrawl.v1.',
+
+  view: { width: 1280, height: 720, maxDpr: 2 },
+  loop: { step: 1 / 60, maxFrameTime: 0.25, maxSteps: 5 },
+
+  theme: {
+    font: '"Comic Sans MS","Chalkboard SE","Comic Neue","Marker Felt",system-ui,sans-serif',
+    yellow: '#ffd93d',
+    ink: '#2b1b0e',
+    paper: '#f7f1dc',
+    board: ['#24493a', '#10241d'],
+  },
+
+  arena: { floorY: 620, gravity: 2400, boundsLeft: 40, boundsRight: 1240 },
+
+  // ---- Sprites (Stage 2): every fighter gets a procedurally generated sprite sheet.
+  // Rows = animations, columns = frames. Face photo is baked into the head of each frame.
+  sprite: {
+    frameW: 160,
+    frameH: 224,
+    drawScale: 1,
+    outline: 5,
+    animations: {
+      idle:    { frames: 4, fps: 6,  loop: true },
+      walk:    { frames: 6, fps: 11, loop: true },
+      jump:    { frames: 2, fps: 6,  loop: false },
+      punch:   { frames: 4, fps: 18, loop: false },
+      kick:    { frames: 4, fps: 16, loop: false },
+      throw:   { frames: 4, fps: 14, loop: false },
+      block:   { frames: 1, fps: 1,  loop: true },
+      hurt:    { frames: 2, fps: 10, loop: false },
+      special: { frames: 5, fps: 12, loop: false },
+      ko:      { frames: 4, fps: 8,  loop: false },
+    },
+  },
+
+  roster: { min: 2, max: 24, faceSize: 128, nameMax: 14, catchphraseMax: 40, defaultColor: '#3498db' },
+  classOptions: ['bruiser', 'speedster', 'thrower', 'prefect'],
+
+  classes: {
+    bruiser: {
+      label: 'Bruiser', desc: 'High HP, slow, hits hard.',
+      hp: 160, speed: 220, jump: 880, damage: 14, attackCooldown: 0.45, defense: 1.0, ranged: false,
+      special: { name: 'Detention Slam', damage: 40, radius: 260, shake: 18 },
+    },
+    speedster: {
+      label: 'Speedster', desc: 'Low HP, very fast, quick combos.',
+      hp: 90, speed: 380, jump: 960, damage: 7, attackCooldown: 0.22, defense: 1.0, ranged: false,
+      special: { name: 'Hallway Dash', damage: 28, radius: 300, shake: 14 },
+    },
+    thrower: {
+      label: 'Thrower', desc: 'Medium HP, throws books, chalk and paper planes.',
+      hp: 120, speed: 270, jump: 900, damage: 9, attackCooldown: 0.4, defense: 1.0, ranged: true,
+      projectileDamage: 8, projectileSpeed: 620,
+      special: { name: 'Book Storm', damage: 32, radius: 340, shake: 14 },
+    },
+    prefect: {
+      label: 'Prefect', desc: 'Very high defense and a strong shield block.',
+      hp: 200, speed: 240, jump: 880, damage: 10, attackCooldown: 0.4, defense: 0.6, ranged: false,
+      blockBonus: 0.15,
+      special: { name: 'Order In Class!', damage: 34, radius: 300, shake: 16 },
+    },
+  },
+
+  combat: {
+    hitPause: 0.06,
+    hitStun: 0.35,
+    invincibility: 0.6,
+    blockReduction: 0.7,
+    blockStaminaMax: 100,
+    blockStaminaDrain: 18,
+    blockStaminaRegen: 22,
+    comboWindow: 1.0,
+    comboBonusPerHit: 0.05,
+    comboBonusMax: 1.0,
+    specialMax: 100,
+    specialGainOnHit: 8,
+    specialGainOnHurt: 5,
+    knockback: { light: 260, heavy: 430 },
+    shake: { light: 4, heavy: 10 },
+    attacks: {
+      punch: { damage: 1.0, range: 70, startup: 0.06, active: 0.08, recovery: 0.16, knockback: 'light' },
+      kick:  { damage: 1.5, range: 92, startup: 0.11, active: 0.09, recovery: 0.24, knockback: 'heavy' },
+    },
+    damageNumberLife: 0.8,
+  },
+
+  waves: {
+    baseCount: 3, perWave: 1.5, maxOnScreen: 12,
+    hpScale: 0.08, damageScale: 0.08,
+    bossEvery: 5, attackTokens: 3,
+    spawnInterval: 0.8, bannerTime: 2.0,
+    upgradeChoices: 3, wavesPerBackground: 3,
+    backgrounds: ['classroom', 'playground', 'corridor', 'canteen', 'rooftop'],
+    upgrades: {
+      hp:      { label: '+HP',            amount: 25 },
+      damage:  { label: '+Damage',        amount: 0.15 },
+      speed:   { label: '+Speed',         amount: 0.10 },
+      special: { label: '+Special charge', amount: 30 },
+      heal:    { label: 'Heal',           amount: 0.5 },
+    },
+  },
+
+  ai: {
+    attackDelay: [0.6, 1.6],
+    circleDistance: [160, 260],
+    rangedKeepDistance: 380,
+    difficulty: {
+      easy:   { dodge: 0.05, block: 0.10, damageMul: 0.8, speedMul: 0.9 },
+      normal: { dodge: 0.12, block: 0.20, damageMul: 1.0, speedMul: 1.0 },
+      hard:   { dodge: 0.25, block: 0.35, damageMul: 1.25, speedMul: 1.15 },
+    },
+  },
+
+  boss: {
+    sizeScale: 1.6, hpMultiplier: 10, rageThreshold: 0.4, rageSpeedMul: 1.35, rageDamageMul: 1.25,
+    minionsBase: 3, minionsPerBoss: 1,
+    charge:  { windup: 0.7, speed: 760, duration: 0.7, damage: 18 },
+    slam:    { windup: 0.8, radius: 420, damage: 22, shake: 20 },
+    barrage: { count: 7, interval: 0.14, speed: 520, damage: 10 },
+    reward:  { healFraction: 0.5, upgradePicks: 2 },
+  },
+
+  pickups: {
+    dropChance: 0.25, lifetime: 10,
+    types: {
+      health: { heal: 35 },
+      speed:  { mult: 1.4, duration: 8 },
+      damage: { mult: 1.5, duration: 8 },
+      shield: { duration: 6 },
+    },
+  },
+
+  duel: { rounds: 3, roundTime: 60, roundEndDelay: 2.0 },
+  pools: { particles: 400, projectiles: 40 },
+  highScores: { max: 5 },
+  audio: { master: 0.6, sfx: 0.8, music: 0.35 },
+
+  touch: { joystickRadius: 60, deadzone: 0.18, moveThreshold: 0.3 },
+
+  controls: {
+    // Key codes use KeyboardEvent.code (layout independent).
+    keys: {
+      p1: {
+        left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'],
+        jump: ['KeyW'], block: ['KeyS'],
+        punch: ['KeyJ'], kick: ['KeyK'], special: ['KeyL'],
+      },
+      p2: {
+        left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
+        jump: ['ArrowUp'], block: ['ArrowDown'],
+        punch: ['Digit1', 'Numpad1'], kick: ['Digit2', 'Numpad2'], special: ['Digit3', 'Numpad3'],
+      },
+      menu: {
+        up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+        left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
+        confirm: ['Enter', 'Space', 'KeyJ'],
+        back: ['Escape', 'Backspace', 'KeyK'],
+        pause: ['Escape', 'KeyP'],
+      },
+    },
+    gamepad: {
+      deadzone: 0.3,
+      buttons: { jump: 0, special: 1, punch: 2, kick: 3, block: [4, 5, 6, 7], confirm: 0, back: 1, pause: 9 },
+    },
+  },
+
+  defaults: {
+    settings: { sound: true, music: true, difficulty: 'normal', bossMode: 'random', bossId: null },
+  },
+};

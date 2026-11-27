@@ -1,0 +1,76 @@
+/* screens.css - shared styles for DOM-based screens: editor, character select, modals.
+   Foundations only in Stage 1; Stage 2 builds the roster editor on top of these. */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 36px 48px;
+  background: linear-gradient(180deg, #24493a, #10241d);
+  color: #f7f1dc;
+}
+
+.screen h1 {
+  margin: 0 0 16px;
+  font-size: 44px;
+  color: #ffd93d;
+  text-shadow: 3px 3px 0 #2b1b0e;
+}
+
+.panel {
+  background: rgba(247, 241, 220, 0.95);
+  color: #2b1b0e;
+  border: 4px solid #2b1b0e;
+  border-radius: 18px;
+  padding: 18px 22px;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.35);
+}
+
+.scrollable {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.btn {
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 900;
+  padding: 10px 22px;
+  border: 4px solid #2b1b0e;
+  border-radius: 14px;
+  background: #ffd93d;
+  color: #2b1b0e;
+  cursor: pointer;
+  box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.4);
+  touch-action: manipulation;
+}
+.btn:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.4); }
+.btn.secondary { background: #f7f1dc; }
+.btn.danger { background: #ff6b6b; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-weight: 700; }
+.field input[type="text"],
+.field select,
+.field textarea {
+  font-family: var(--font-ui);
+  font-size: 20px;
+  padding: 8px 12px;
+  border: 3px solid #2b1b0e;
+  border-radius: 10px;
+  background: #fff;
+  color: #2b1b0e;
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 50;
+}
+.modal { min-width: 420px; max-width: 760px; max-height: 640px; }

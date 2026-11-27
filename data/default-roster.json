@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "characters": [
+    { "id": "c1", "name": "Aarav", "className": "bruiser",   "color": "#e74c3c", "catchphrase": "Homework? Never heard of it!", "face": null },
+    { "id": "c2", "name": "Diya",  "className": "speedster", "color": "#f1c40f", "catchphrase": "Too slow, teacher's pet!",    "face": null },
+    { "id": "c3", "name": "Kabir", "className": "thrower",   "color": "#3498db", "catchphrase": "Incoming paper plane!",       "face": null },
+    { "id": "c4", "name": "Meera", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Detention for you.",          "face": null },
+    { "id": "c5", "name": "Rohan", "className": "bruiser",   "color": "#9b59b6", "catchphrase": "Lunch money. Now.",           "face": null },
+    { "id": "c6", "name": "Tara",  "className": "thrower",   "color": "#e67e22", "catchphrase": "Chalk attack!",               "face": null }
+  ]
+}

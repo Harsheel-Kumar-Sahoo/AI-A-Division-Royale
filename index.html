@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>School Brawl</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05060c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/screens.css">
+  <link rel="stylesheet" href="css/touch.css">
+</head>
+<body>
+  <!-- Stage: canvas + a DOM layer that is scaled to exactly match the 1280x720 canvas -->
+  <div id="app">
+    <canvas id="game" width="1280" height="720"></canvas>
+    <div id="dom-layer"></div>
+  </div>
+
+  <!-- Virtual joystick + buttons (full viewport, only visible on touch devices during play) -->
+  <div id="touch-layer"></div>
+
+  <button id="fs-btn" type="button" aria-label="Toggle fullscreen">&#x26F6;</button>
+
+  <div id="rotate-overlay">
+    <div class="phone"></div>
+    <p>Please rotate your device</p>
+    <small>School Brawl is played in landscape</small>
+  </div>
+
+  <div id="boot-msg">Loading&hellip;</div>
+
+  <noscript><div id="boot-msg" style="display:flex">Please enable JavaScript to play.</div></noscript>
+
+  <script>
+    // Modules cannot load from file:// in most browsers, so explain instead of failing silently.
+    if (location.protocol === 'file:') {
+      document.getElementById('boot-msg').innerHTML =
+        'Please run this game from a web server (see README) &mdash;<br>ES modules do not work when opening index.html directly.';
+    }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
