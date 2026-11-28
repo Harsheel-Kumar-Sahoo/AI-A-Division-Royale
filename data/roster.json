@@ -5,7 +5,7 @@
     { "name": "Genius Rudra",  "face": "genius rudra.png", "className": "speedster", "color": "#f1c40f", "catchphrase": "Tech savvy" },
     { "name": "Ujjwal", "face": "ujj.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
     { "name": "Narendra", "face": "narendra.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
-    { "name": "Rohan", "face": null, "className": "bruiser",   "color": "#9b59b6", "catchphrase": "Lunch money. Now." },
+    { "name": "Dhruv", "face": "dhruv.png", "className": "bruiser",   "color": "#9b59b6", "catchphrase": "Almost an avenger" },
     { "name": "Tara",  "face": null, "className": "thrower",   "color": "#e67e22", "catchphrase": "Chalk attack!" }
   ]
 }
