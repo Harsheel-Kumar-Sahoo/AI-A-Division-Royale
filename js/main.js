@@ -6,6 +6,7 @@ import { CONFIG } from './config.js';
 import { Renderer } from './core/renderer.js';
 import { Input } from './core/input.js';
 import { SceneManager } from './core/scene-manager.js';
+import { AudioEngine } from './core/audio.js';
 import * as storage from './core/storage.js';
 import { loadRoster } from './core/roster.js';
 import { SpriteFactory } from './systems/sprite-factory.js';
@@ -13,6 +14,7 @@ import { TouchControls } from './ui/touch-controls.js';
 import { initRotateOverlay, initFullscreenButton, tryLockLandscape } from './ui/rotate-overlay.js';
 import { MenuScene } from './scenes/menu-scene.js';
 import { SelectScene } from './scenes/select-scene.js';
+import { GameScene } from './scenes/game-scene.js';
 
 // Block scrolling, pinch zoom, text selection and long-press menus during play
 // (form fields and .scrollable panels stay usable).
@@ -41,6 +43,10 @@ async function boot() {
   const touch = new TouchControls(document.getElementById('touch-layer'), CONFIG.touch);
   input.setTouchSource(touch.state);
 
+  const settings = storage.loadSettings();
+  const audio = new AudioEngine(settings, () => storage.saveSettings(settings));
+  audio.attach(); // unlocks after the first tap / key press
+
   let resetTiming = true;
   const rotate = initRotateOverlay({ onChange: () => { resetTiming = true; } });
   initFullscreenButton(document.getElementById('fs-btn'));
@@ -59,9 +65,9 @@ async function boot() {
     touch,
     storage,
     rotate,
-    audio: null, // added in Stage 3
+    audio,
     domLayer: document.getElementById('dom-layer'),
-    settings: storage.loadSettings(),
+    settings,
     roster,                       // fixed fighters built from data/roster.json
     sprites: new SpriteFactory(), // sprite sheets, built on demand: game.sprites.get(fighter)
     scenes: null,
@@ -70,6 +76,7 @@ async function boot() {
   game.scenes = new SceneManager(game);
   game.scenes.register('menu', MenuScene);
   game.scenes.register('select', SelectScene);
+  game.scenes.register('game', GameScene);
   game.scenes.go('menu');
 
   const STEP = CONFIG.loop.step;

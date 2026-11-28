@@ -92,6 +92,7 @@ export class MenuScene extends Scene {
 
   activate(i) {
     const item = ITEMS[i];
+    if (this.game.audio) this.game.audio.play('ui');
     if (item.id === 'howto') { this.showHowTo = true; return; }
     if (item.go && this.game.scenes.has(item.go)) {
       this.game.scenes.go(item.go, item.params);
@@ -139,6 +140,8 @@ export class MenuScene extends Scene {
       const target = i === this.sel ? 1 : 0;
       this.pop[i] += (target - this.pop[i]) * Math.min(1, dt * 14);
     }
+
+    if (input.menuPressed('mute') && this.game.audio) this.game.audio.toggleSound();
 
     if (this.showHowTo) {
       if (input.menuPressed('back') || input.menuPressed('confirm') || p.pressed) this.showHowTo = false;
@@ -225,11 +228,15 @@ export class MenuScene extends Scene {
       drawCharacter(ctx, sheet, s.an, s.x, 640, { facing: s.facing, scale: 1.4, name: ch.name, color: ch.color, tagSize: 18 });
     }
 
-    // Title
+    // Title (the name is long, so shrink the font until it fits)
+    const title = this.game.config.title;
+    ctx.font = '900 100px ' + font;
+    const titleW = ctx.measureText(title).width + 30;
+    const titleSize = Math.min(100, Math.floor(100 * 1000 / titleW));
     ctx.save();
     ctx.translate(W / 2, 112 + Math.sin(this.t * 2) * 6);
     ctx.rotate(-0.04 + Math.sin(this.t * 1.3) * 0.01);
-    drawComicText(ctx, this.game.config.title, 0, 0, 104, theme.yellow, theme.ink, 14, font);
+    drawComicText(ctx, title, 0, 0, titleSize, theme.yellow, theme.ink, Math.max(8, titleSize * 0.14), font);
     ctx.restore();
 
     ctx.font = '700 28px ' + font;

@@ -1,9 +1,9 @@
-# School Brawl
+# AI-A Division Royale
 
-A funny, school-themed 2D fighter for the browser. Your friends' faces become the fighters.
+A funny, school-themed 2D fighter for the browser. Your classmates' faces become the fighters.
 Vanilla JavaScript (ES modules) + HTML5 Canvas. No frameworks, no build step, no external assets.
 
-**Status:** Stage 2 of 6 (fighter roster, sprites, character select). The final README arrives in Stage 6.
+**Status:** Stage 3 of 6 (combat core + training arena). The final README arrives in Stage 6.
 
 ## Run locally
 
@@ -18,6 +18,18 @@ Then open http://localhost:8080 (on a phone, use your computer's LAN address).
 
 Push the folder to a GitHub repo and enable **Settings > Pages** (branch `main`, root).
 All paths are relative, so it also works from a sub-path like `username.github.io/repo/`.
+
+## Controls
+
+| | Keyboard (P1) |
+|---|---|
+| Move / jump | A / D, W |
+| Punch / kick (throw for Thrower) | J / K |
+| Special (when the blue bar is full) | L |
+| Block (hold, only protects from the front) | S |
+| Training arena | T = change dummy mode, P / Esc = pause, M = sound, Q = quit (when paused) |
+
+Touch: stick on the left, buttons on the right. Gamepad also works.
 
 ## Adding fighters (done by the game owner only)
 
@@ -35,8 +47,7 @@ The roster is fixed in `data/roster.json`. Players cannot edit it in the game.
    - `"face": null` gives a cartoon placeholder face
 3. 2 to 24 fighters. File names are case-sensitive on GitHub Pages.
 
-The game turns each entry into a full animated sprite (idle, walk, jump, punch, kick, throw, block, hurt, special, KO) with the face on the head. If a photo cannot be loaded, the browser console shows which file and the fighter gets a cartoon face instead.
-
 ## Tuning
 
 Every balance number and sprite setting lives in `js/config.js`.
+Set `debug.hitboxes` to `true` there to see hurtboxes (green) and attack hitboxes (red) in the arena.

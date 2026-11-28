@@ -1,5 +1,5 @@
 // input.js - turns keyboard, touch and gamepad into unified action states so scenes never read raw events.
-// Groups: 'p1', 'p2' (player actions) and 'menu' (navigation). Also exposes a logical-coordinate pointer.
+// Groups: 'p1', 'p2' (player actions) and 'menu' (navigation + a few utility keys). Also exposes a logical-coordinate pointer.
 // Imports: nothing. Exports: Input.
 //
 // Usage (once per fixed step, main.js calls input.update() first):
@@ -12,7 +12,7 @@
 
 const GROUPS = ['p1', 'p2', 'menu'];
 const PLAYER_ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'punch', 'kick', 'special', 'block'];
-const MENU_ACTIONS = ['up', 'down', 'left', 'right', 'confirm', 'back', 'pause'];
+const MENU_ACTIONS = ['up', 'down', 'left', 'right', 'confirm', 'back', 'pause', 'tool', 'quit', 'mute'];
 
 export class Input {
   constructor(config, canvas, toLogical) {
@@ -177,7 +177,7 @@ export class Input {
     const menu = {};
     for (let i = 0; i < pads.length; i++) {
       const s = i === 0 ? out.p1 : i === 1 ? out.p2 : read(pads[i]);
-      for (const a of MENU_ACTIONS) menu[a] = menu[a] || s[a];
+      for (const a of MENU_ACTIONS) menu[a] = menu[a] || !!s[a];
     }
     out.menu = menu;
     return out;

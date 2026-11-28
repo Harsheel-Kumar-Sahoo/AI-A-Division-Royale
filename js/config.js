@@ -2,9 +2,11 @@
 // Imports: nothing. Exports: CONFIG (named).
 
 export const CONFIG = {
-  title: 'SCHOOL BRAWL',
-  version: '0.2.0 (Stage 2)',
-  storagePrefix: 'schoolBrawl.v1.',
+  title: 'AI-A DIVISION ROYALE',
+  version: '0.3.0 (Stage 3)',
+  storagePrefix: 'schoolBrawl.v1.', // kept so existing settings and scores survive the rename
+
+  debug: { hitboxes: false }, // true = draw hurtboxes (green) and attack hitboxes (red) in the arena
 
   view: { width: 1280, height: 720, maxDpr: 2 },
   loop: { step: 1 / 60, maxFrameTime: 0.25, maxSteps: 5 },
@@ -67,6 +69,8 @@ export const CONFIG = {
   },
   classOptions: ['bruiser', 'speedster', 'thrower', 'prefect'],
 
+  // attackCooldown doubles as attack speed: swing durations are scaled by attackCooldown / 0.4.
+  // defense is a damage multiplier (0.6 = takes 60% damage).
   classes: {
     bruiser: {
       label: 'Bruiser', desc: 'High HP, slow, hits hard.',
@@ -95,24 +99,42 @@ export const CONFIG = {
   combat: {
     hitPause: 0.06,
     hitStun: 0.35,
-    invincibility: 0.6,
+    invincibility: 0.6,          // after recovering from hit-stun
     blockReduction: 0.7,
     blockStaminaMax: 100,
-    blockStaminaDrain: 18,
+    blockStaminaDrain: 18,       // per second while holding block
     blockStaminaRegen: 22,
+    blockUnlockStamina: 30,      // after a guard break, block is locked until stamina reaches this
+    guardBreakStun: 0.9,
     comboWindow: 1.0,
-    comboBonusPerHit: 0.05,
+    comboBonusPerHit: 0.08,
     comboBonusMax: 1.0,
+    maxChain: 3,                 // the 3rd hit in one stun launches the target (no infinite combos)
+    bufferTime: 0.18,            // button presses are remembered this long
     specialMax: 100,
     specialGainOnHit: 8,
     specialGainOnHurt: 5,
+    specialDuration: 0.6,
+    specialFireTime: 0.3,
+    specialReachY: 170,          // vertical reach of the special (jump over it if you can!)
     knockback: { light: 260, heavy: 430 },
     shake: { light: 4, heavy: 10 },
+    body: { w: 52, h: 150, reach: 10, punchY: 125, punchH: 55, kickY: 105, kickH: 65 },
+    lunge: { punch: 90, kick: 60, throw: 0 },
     attacks: {
       punch: { damage: 1.0, range: 70, startup: 0.06, active: 0.08, recovery: 0.16, knockback: 'light' },
       kick:  { damage: 1.5, range: 92, startup: 0.11, active: 0.09, recovery: 0.24, knockback: 'heavy' },
+      throw: { damage: 1.0, range: 0,  startup: 0.14, active: 0.05, recovery: 0.26, knockback: 'light', ranged: true },
     },
     damageNumberLife: 0.8,
+  },
+
+  // Stage 3 training room
+  testArena: {
+    dummyHpMul: 2,
+    respawnDelay: 2.0,
+    dummyModes: ['passive', 'block', 'fight'],
+    dummyAttackEvery: [0.9, 1.8],
   },
 
   waves: {
@@ -187,6 +209,9 @@ export const CONFIG = {
         confirm: ['Enter', 'Space', 'KeyJ'],
         back: ['Escape', 'Backspace', 'KeyK'],
         pause: ['Escape', 'KeyP'],
+        tool: ['KeyT'],   // in the arena: change dummy mode
+        quit: ['KeyQ'],   // on pause / defeat screens
+        mute: ['KeyM'],
       },
     },
     gamepad: {
