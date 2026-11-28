@@ -1,18 +1,21 @@
-// main.js - entry point: boots all systems, creates the shared `game` services object,
-// runs the fixed-timestep (60 Hz) update loop with requestAnimationFrame rendering.
-// Imports: config, core modules, ui modules, scenes. Exports: nothing.
+// main.js - entry point: boots all systems, loads the fixed roster (data/roster.json + face photos),
+// creates the shared `game` services object, runs the fixed-timestep (60 Hz) loop with rAF rendering.
+// Imports: config, core modules, systems, ui modules, scenes. Exports: nothing.
 
 import { CONFIG } from './config.js';
 import { Renderer } from './core/renderer.js';
 import { Input } from './core/input.js';
 import { SceneManager } from './core/scene-manager.js';
 import * as storage from './core/storage.js';
+import { loadRoster } from './core/roster.js';
+import { SpriteFactory } from './systems/sprite-factory.js';
 import { TouchControls } from './ui/touch-controls.js';
 import { initRotateOverlay, initFullscreenButton, tryLockLandscape } from './ui/rotate-overlay.js';
 import { MenuScene } from './scenes/menu-scene.js';
+import { SelectScene } from './scenes/select-scene.js';
 
 // Block scrolling, pinch zoom, text selection and long-press menus during play
-// (form fields and .scrollable panels stay usable for the roster editor).
+// (form fields and .scrollable panels stay usable).
 function lockGestures() {
   const allowed = (t) => !!(t && t.closest && t.closest('input, textarea, select, [contenteditable], .scrollable'));
   document.addEventListener('touchmove', (e) => { if (!allowed(e.target)) e.preventDefault(); }, { passive: false });
@@ -31,6 +34,7 @@ function lockGestures() {
 }
 
 async function boot() {
+  const bootMsg = document.getElementById('boot-msg');
   const canvas = document.getElementById('game');
   const renderer = new Renderer(canvas, CONFIG.view);
   const input = new Input(CONFIG, canvas, (x, y) => renderer.toLogical(x, y));
@@ -43,6 +47,11 @@ async function boot() {
   input.onFirstInteraction(() => { tryLockLandscape(); });
   lockGestures();
 
+  bootMsg.textContent = 'Loading fighters\u2026';
+  const { roster } = await loadRoster((done, total) => {
+    bootMsg.textContent = 'Loading fighters\u2026 ' + done + '/' + total;
+  });
+
   const game = {
     config: CONFIG,
     renderer,
@@ -53,12 +62,14 @@ async function boot() {
     audio: null, // added in Stage 3
     domLayer: document.getElementById('dom-layer'),
     settings: storage.loadSettings(),
-    roster: await storage.ensureRoster(),
+    roster,                       // fixed fighters built from data/roster.json
+    sprites: new SpriteFactory(), // sprite sheets, built on demand: game.sprites.get(fighter)
     scenes: null,
     alpha: 0, // interpolation factor (0..1) between fixed steps, available to render()
   };
   game.scenes = new SceneManager(game);
   game.scenes.register('menu', MenuScene);
+  game.scenes.register('select', SelectScene);
   game.scenes.go('menu');
 
   const STEP = CONFIG.loop.step;
@@ -92,7 +103,7 @@ async function boot() {
     game.scenes.render(renderer.ctx);
   }
 
-  document.getElementById('boot-msg').classList.add('hidden');
+  bootMsg.classList.add('hidden');
   requestAnimationFrame(frame);
 }
 

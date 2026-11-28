@@ -1,17 +1,20 @@
 // menu-scene.js - the main menu (canvas-drawn): animated chalkboard, title, selectable options,
-// a How to Play panel, and "coming soon" toasts for scenes that arrive in later stages.
+// two animated fighters from the roster on the sides, a How to Play panel, and "coming soon" toasts.
 // Controls: Up/Down + Enter/Space, mouse hover/click, or tap.
-// Imports: Scene, utils. Exports: MenuScene.
+// Imports: Scene, utils, SpriteAnimator, drawCharacter. Exports: MenuScene.
 
 import { Scene } from '../core/scene-manager.js';
-import { roundRectPath, pointInRect, mulberry32, easeOutBack, clamp, wrapText } from '../utils.js';
+import { roundRectPath, pointInRect, mulberry32, easeOutBack, clamp, wrapText, rand, pick, shuffle } from '../utils.js';
+import { SpriteAnimator } from '../systems/sprite-animator.js';
+import { drawCharacter } from '../systems/draw-character.js';
 
+// go = scene to open (with params). Items whose scene is not registered yet show "SOON".
 const ITEMS = [
-  { id: 'survival', label: 'Play Survival',  hint: 'Endless waves of classmates. Every 5th wave is a BOSS!', scene: 'game',     stage: 4 },
-  { id: 'duel',     label: 'Play Duel',      hint: 'Local 2-player showdown. Best of 3 rounds.',            scene: 'duel',     stage: 6 },
-  { id: 'roster',   label: 'Roster Editor',  hint: 'Add your friends, their faces and classes.',            scene: 'editor',   stage: 2 },
-  { id: 'howto',    label: 'How to Play',    hint: 'Controls and tips.',                                    scene: null,       stage: 1 },
-  { id: 'settings', label: 'Settings',       hint: 'Sound, difficulty and boss picker.',                    scene: 'settings', stage: 6 },
+  { id: 'survival', label: 'Play Survival',     hint: 'Endless waves of classmates. Every 5th wave is a BOSS!', go: 'select', params: { mode: 'survival' } },
+  { id: 'duel',     label: 'Play Duel',         hint: 'Local 2-player showdown. Best of 3 rounds.',             go: 'duel',   stage: 6 },
+  { id: 'fighters', label: 'Meet the Fighters', hint: 'See every classmate and what they can do.',              go: 'select', params: { mode: 'gallery' } },
+  { id: 'howto',    label: 'How to Play',       hint: 'Controls and tips.' },
+  { id: 'settings', label: 'Settings',          hint: 'Sound, difficulty and boss picker.',                     go: 'settings', stage: 6 },
 ];
 
 const HOWTO_ROWS = [
@@ -22,13 +25,14 @@ const HOWTO_ROWS = [
   ['Gamepad',         'Stick / D-pad move \u00B7 A jump \u00B7 X punch \u00B7 Y kick \u00B7 B special \u00B7 bumpers block'],
   ['Combos',          'Chain hits for bonus damage. Your special meter fills when you hit and when you get hit.'],
   ['Pickups',         'Samosa or apple heal \u00B7 energy drink = speed \u00B7 notebook = damage \u00B7 shield blocks hits.'],
-  ['Roster',          'Put your friends\u2019 faces in the Roster Editor and share rosters as JSON files.'],
+  ['Fighters',        'Your classmates are the fighters. Pick one on the select screen and see what each class can do.'],
 ];
 
 const ITEM_W = 480;
 const ITEM_H = 62;
 const ITEM_GAP = 14;
 const ITEM_TOP = 245;
+const DECO_MOVES = ['punch', 'kick', 'special', 'jump', 'throw', 'block'];
 
 function drawComicText(ctx, text, x, y, size, fill, stroke, lineWidth, font) {
   ctx.font = '900 ' + size + 'px ' + font;
@@ -71,6 +75,13 @@ export class MenuScene extends Scene {
       });
     }
 
+    // two roster fighters on the sides
+    const order = shuffle(this.game.roster.map((_, i) => i));
+    this.slots = [
+      { x: 190, facing: 1, idx: order[0], an: new SpriteAnimator(), t: rand(0.8, 1.8), busy: false, moves: 0 },
+      { x: 1090, facing: -1, idx: order[1 % order.length], an: new SpriteAnimator(), t: rand(2, 3), busy: false, moves: 0 },
+    ];
+
     this.game.touch.setVisible(false);
   }
 
@@ -82,11 +93,32 @@ export class MenuScene extends Scene {
   activate(i) {
     const item = ITEMS[i];
     if (item.id === 'howto') { this.showHowTo = true; return; }
-    if (item.scene && this.game.scenes.has(item.scene)) {
-      this.game.scenes.go(item.scene);
+    if (item.go && this.game.scenes.has(item.go)) {
+      this.game.scenes.go(item.go, item.params);
       return;
     }
-    this.toast = { text: item.label + ' arrives in Stage ' + item.stage + '.', t: 2.2 };
+    this.toast = { text: item.label + ' arrives in Stage ' + (item.stage || '?') + '.', t: 2.2 };
+  }
+
+  updateSlot(s, dt, other) {
+    s.an.update(dt);
+    s.t -= dt;
+    if (s.t > 0) return;
+    if (s.busy) {
+      s.an.play('idle');
+      s.busy = false;
+      s.t = rand(1.6, 3.2);
+    } else {
+      s.an.play(pick(DECO_MOVES), { restart: true, fit: 0.9 });
+      s.busy = true;
+      s.t = 1.0;
+      s.moves++;
+      if (s.moves % 4 === 0 && this.game.roster.length > 2) { // swap to a new fighter
+        let next = s.idx;
+        while (next === s.idx || next === other.idx) next = Math.floor(Math.random() * this.game.roster.length);
+        s.idx = next;
+      }
+    }
   }
 
   update(dt) {
@@ -99,6 +131,8 @@ export class MenuScene extends Scene {
       d.rot += d.spin * dt;
       if (d.x > 1300) { d.x = -40; }
     }
+    this.updateSlot(this.slots[0], dt, this.slots[1]);
+    this.updateSlot(this.slots[1], dt, this.slots[0]);
     if (this.toast) { this.toast.t -= dt; if (this.toast.t <= 0) this.toast = null; }
 
     for (let i = 0; i < this.pop.length; i++) {
@@ -184,6 +218,13 @@ export class MenuScene extends Scene {
     ctx.strokeStyle = '#a9713a';
     ctx.strokeRect(25, 25, W - 50, H - 50);
 
+    // Fighters on the sides
+    for (const s of this.slots) {
+      const ch = this.game.roster[s.idx];
+      const sheet = this.game.sprites.get(ch);
+      drawCharacter(ctx, sheet, s.an, s.x, 640, { facing: s.facing, scale: 1.4, name: ch.name, color: ch.color, tagSize: 18 });
+    }
+
     // Title
     ctx.save();
     ctx.translate(W / 2, 112 + Math.sin(this.t * 2) * 6);
@@ -203,7 +244,8 @@ export class MenuScene extends Scene {
       const k = easeOutBack(clamp(this.pop[i], 0, 1));
       const sc = 1 + 0.06 * k;
       const selected = i === this.sel;
-      const available = ITEMS[i].id === 'howto' || (ITEMS[i].scene && this.game.scenes.has(ITEMS[i].scene));
+      const item = ITEMS[i];
+      const available = item.id === 'howto' || (item.go && this.game.scenes.has(item.go));
 
       ctx.save();
       ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
@@ -220,8 +262,9 @@ export class MenuScene extends Scene {
 
       ctx.font = '900 32px ' + font;
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = theme.ink;
-      ctx.fillText(ITEMS[i].label, 0, 2);
+      ctx.fillText(item.label, 0, 2);
 
       if (!available) {
         ctx.font = '900 14px ' + font;
@@ -243,6 +286,7 @@ export class MenuScene extends Scene {
     // Hint for the selected item
     ctx.font = '700 22px ' + font;
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(247,241,220,0.9)';
     ctx.fillText(ITEMS[this.sel].hint, W / 2, 646);
 

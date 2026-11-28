@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   title: 'SCHOOL BRAWL',
-  version: '0.1.0 (Stage 1)',
+  version: '0.2.0 (Stage 2)',
   storagePrefix: 'schoolBrawl.v1.',
 
   view: { width: 1280, height: 720, maxDpr: 2 },
@@ -19,13 +19,29 @@ export const CONFIG = {
 
   arena: { floorY: 620, gravity: 2400, boundsLeft: 40, boundsRight: 1240 },
 
-  // ---- Sprites (Stage 2): every fighter gets a procedurally generated sprite sheet.
-  // Rows = animations, columns = frames. Face photo is baked into the head of each frame.
+  // ---- Sprites: every fighter gets a procedurally generated sprite sheet (built on demand, cached).
+  // All frames are packed into a grid: `cols` columns, rows as needed. Face photo is baked into the head.
+  // Memory per fighter ~ (cols*frameW*sheetScale) * (rows*frameH*sheetScale) * 4 bytes.
+  // sheetScale 1 = ~3 MB per fighter. Raise to 1.5 for sharper sprites on big screens (2.25x memory).
   sprite: {
-    frameW: 160,
-    frameH: 224,
-    drawScale: 1,
-    outline: 5,
+    frameW: 128,
+    frameH: 184,
+    sheetScale: 1,
+    cols: 6,
+    outline: 4,
+    groundPad: 8,        // empty pixels below the feet inside each frame
+    shoeHeight: 5,
+    tagOffset: 178,      // name tag height above the feet (logical px at scale 1)
+    pantsColor: '#2d3a5a',
+    shoeColor: '#f4f4f4',
+    skinDefault: '#f1c27d',
+    dims: { legs: [26, 26], arms: [21, 20], neck: 20, headRadius: 30 },
+    build: {
+      bruiser:   { torsoW: 44, torsoH: 50, limb: 14, leg: 16 },
+      speedster: { torsoW: 30, torsoH: 48, limb: 10, leg: 12 },
+      thrower:   { torsoW: 36, torsoH: 50, limb: 12, leg: 14 },
+      prefect:   { torsoW: 40, torsoH: 52, limb: 12, leg: 14 },
+    },
     animations: {
       idle:    { frames: 4, fps: 6,  loop: true },
       walk:    { frames: 6, fps: 11, loop: true },
@@ -40,7 +56,15 @@ export const CONFIG = {
     },
   },
 
-  roster: { min: 2, max: 24, faceSize: 128, nameMax: 14, catchphraseMax: 40, defaultColor: '#3498db' },
+  // The roster is fixed by the game owner in data/roster.json (no in-game editing).
+  roster: {
+    min: 2, max: 24,
+    file: 'data/roster.json',
+    facesDir: 'data/faces/',
+    faceSize: 128,
+    nameMax: 14, catchphraseMax: 40,
+    defaultColor: '#3498db',
+  },
   classOptions: ['bruiser', 'speedster', 'thrower', 'prefect'],
 
   classes: {
@@ -172,6 +196,6 @@ export const CONFIG = {
   },
 
   defaults: {
-    settings: { sound: true, music: true, difficulty: 'normal', bossMode: 'random', bossId: null },
+    settings: { sound: true, music: true, difficulty: 'normal', bossMode: 'random', bossId: null, lastFighter: null },
   },
 };

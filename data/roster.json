@@ -1,0 +1,11 @@
+{
+  "_help": "Add one entry per fighter. face = file name inside data/faces/ (e.g. \"aarav.jpg\"), or null for a cartoon face. className: bruiser | speedster | thrower | prefect. Optional: zoom (1-4), offsetX / offsetY (-1 to 1) to adjust the face crop, skin (hex) for arm color. Min 2, max 24 fighters.",
+  "characters": [
+    { "name": "Roll No. 1", "face": "rollno1.png", "className": "bruiser",   "color": "#e74c3c", "catchphrase": "Roll No.1 ?? PRESENT!!" },
+    { "name": "Diya",  "face": null, "className": "speedster", "color": "#f1c40f", "catchphrase": "Too slow, teacher's pet!" },
+    { "name": "Kabir", "face": null, "className": "thrower",   "color": "#3498db", "catchphrase": "Incoming paper plane!" },
+    { "name": "Meera", "face": null, "className": "prefect",   "color": "#2ecc71", "catchphrase": "Detention for you." },
+    { "name": "Rohan", "face": null, "className": "bruiser",   "color": "#9b59b6", "catchphrase": "Lunch money. Now." },
+    { "name": "Tara",  "face": null, "className": "thrower",   "color": "#e67e22", "catchphrase": "Chalk attack!" }
+  ]
+}
