@@ -1,6 +1,8 @@
 // rotate-overlay.js - shows the "please rotate" overlay in portrait, tries to lock landscape,
-// and wires the fullscreen toggle button.
-// Imports: nothing. Exports: initRotateOverlay, tryLockLandscape, initFullscreenButton.
+// and wires the fullscreen toggle button (SVG icon that switches between enter / exit).
+// Imports: icon. Exports: initRotateOverlay, tryLockLandscape, initFullscreenButton.
+
+import { icon } from './icons.js';
 
 export function initRotateOverlay({ onChange } = {}) {
   const el = document.getElementById('rotate-overlay');
@@ -42,6 +44,10 @@ export function initFullscreenButton(btn) {
   if (!req) { btn.hidden = true; return; } // e.g. iPhone Safari
 
   const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const refresh = () => { btn.innerHTML = icon(isFull() ? 'fullscreenExit' : 'fullscreen'); };
+  refresh();
+  document.addEventListener('fullscreenchange', refresh);
+  document.addEventListener('webkitfullscreenchange', refresh);
 
   btn.addEventListener('click', async () => {
     try {

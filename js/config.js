@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   title: 'AI-A DIVISION ROYALE',
-  version: '0.3.0 (Stage 3)',
+  version: '0.3.1 (Stage 3 fixes)',
   storagePrefix: 'schoolBrawl.v1.', // kept so existing settings and scores survive the rename
 
   debug: { hitboxes: false }, // true = draw hurtboxes (green) and attack hitboxes (red) in the arena
@@ -129,12 +129,14 @@ export const CONFIG = {
     damageNumberLife: 0.8,
   },
 
-  // Stage 3 training room
+  // Stage 3 training room: you vs. one computer rival that respawns after each KO.
   testArena: {
-    dummyHpMul: 2,
+    rivalHpMul: 2,
+    rivalDamageMul: 0.7,                    // rival hits a bit softer so weak classes can survive the training room
     respawnDelay: 2.0,
-    dummyModes: ['passive', 'block', 'fight'],
-    dummyAttackEvery: [0.9, 1.8],
+    defaultMode: 'fight',                   // the rival starts in this mode
+    modes: ['fight', 'passive', 'block'],   // T / tap cycles through these in order
+    attackEvery: [0.9, 1.8],
   },
 
   waves: {
@@ -209,7 +211,7 @@ export const CONFIG = {
         confirm: ['Enter', 'Space', 'KeyJ'],
         back: ['Escape', 'Backspace', 'KeyK'],
         pause: ['Escape', 'KeyP'],
-        tool: ['KeyT'],   // in the arena: change dummy mode
+        tool: ['KeyT'],   // in the arena: change rival mode
         quit: ['KeyQ'],   // on pause / defeat screens
         mute: ['KeyM'],
       },

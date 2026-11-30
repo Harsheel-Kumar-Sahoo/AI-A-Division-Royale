@@ -1,13 +1,15 @@
 // touch-controls.js - builds the virtual joystick and action buttons (multi-touch via pointer events).
 // Exposes a plain `state` object that input.js reads. Shown only on touch devices, only when a scene asks.
-// Imports: nothing. Exports: TouchControls.
+// Imports: icon. Exports: TouchControls.
+
+import { icon } from './icons.js';
 
 const BUTTONS = [
-  { action: 'punch',   icon: '\u{1F44A}', text: 'PUNCH' },
-  { action: 'kick',    icon: '\u{1F9B6}', text: 'KICK' },
-  { action: 'special', icon: '\u2B50',    text: 'SPECIAL' },
-  { action: 'jump',    icon: '\u2B06\uFE0F', text: 'JUMP' },
-  { action: 'block',   icon: '\u{1F6E1}\uFE0F', text: 'BLOCK' },
+  { action: 'punch',   icon: 'punch',   text: 'PUNCH' },
+  { action: 'kick',    icon: 'kick',    text: 'KICK' },
+  { action: 'special', icon: 'special', text: 'SPECIAL' },
+  { action: 'jump',    icon: 'jump',    text: 'JUMP' },
+  { action: 'block',   icon: 'block',   text: 'BLOCK' },
 ];
 
 function el(tag, cls) {
@@ -73,7 +75,7 @@ export class TouchControls {
       const btn = el('button', 'tc-btn');
       btn.type = 'button';
       btn.dataset.action = b.action;
-      btn.innerHTML = '<span class="tc-ico">' + b.icon + '</span><span class="tc-txt">' + b.text + '</span>';
+      btn.innerHTML = '<span class="tc-ico">' + icon(b.icon) + '</span><span class="tc-txt">' + b.text + '</span>';
       this._bindButton(btn, b.action);
       this.layer.appendChild(btn);
     }
@@ -81,7 +83,8 @@ export class TouchControls {
     const pause = el('button', 'tc-btn tc-pause');
     pause.type = 'button';
     pause.dataset.action = 'pause';
-    pause.textContent = '\u23F8';
+    pause.setAttribute('aria-label', 'Pause');
+    pause.innerHTML = icon('pause');
     this._bindButton(pause, 'pause');
     this.layer.appendChild(pause);
 

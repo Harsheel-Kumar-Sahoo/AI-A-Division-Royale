@@ -1,4 +1,4 @@
-// fighter.js - base class for every combatant (player, training dummy, later enemies and bosses):
+// fighter.js - base class for every combatant (player, rival, later enemies and bosses):
 // movement + physics, state machine (idle/walk/jump/attack/block/hurt/special/ko), input buffer, stamina,
 // special meter and sprite animation. Damage is resolved by systems/combat.js; this class only changes its
 // own state when told to (enterHurt, enterKO, guardBreak).
@@ -253,12 +253,17 @@ export class Fighter {
     const it = this.intent;
     const w = this.world;
 
+    // Holding block until the stamina is gone is a guard break
+    if (this.state === 'block' && this.stamina <= 0) {
+      this.guardBreak();
+      return;
+    }
+
     // Blocking: stand still, hold the shield up
     const wantBlock = it.block && this.onGround && !this.blockLock && this.stamina > 0;
     if (wantBlock) {
       this.setState('block');
       this.friction(dt, FRICTION.block);
-      if (this.stamina <= 0) this.guardBreak();
       return;
     }
     if (this.state === 'block') this.setState('idle');

@@ -3,7 +3,7 @@
 A funny, school-themed 2D fighter for the browser. Your classmates' faces become the fighters.
 Vanilla JavaScript (ES modules) + HTML5 Canvas. No frameworks, no build step, no external assets.
 
-**Status:** Stage 3 of 6 (combat core + training arena). The final README arrives in Stage 6.
+**Status:** Stage 3 of 6 (combat core + training room). The final README arrives in Stage 6.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ All paths are relative, so it also works from a sub-path like `username.github.i
 | Punch / kick (throw for Thrower) | J / K |
 | Special (when the blue bar is full) | L |
 | Block (hold, only protects from the front) | S |
-| Training arena | T = change dummy mode, P / Esc = pause, M = sound, Q = quit (when paused) |
+| Training room | T = change rival mode (Fights back / Passive / Blocking), P / Esc = pause, M = sound, Q = quit (when paused) |
 
 Touch: stick on the left, buttons on the right. Gamepad also works.
 
@@ -50,4 +50,5 @@ The roster is fixed in `data/roster.json`. Players cannot edit it in the game.
 ## Tuning
 
 Every balance number and sprite setting lives in `js/config.js`.
-Set `debug.hitboxes` to `true` there to see hurtboxes (green) and attack hitboxes (red) in the arena.
+The training-room rival (`testArena`) starts in `fight` mode; change `defaultMode`, `rivalHpMul` or `rivalDamageMul` there.
+Set `debug.hitboxes` to `true` to see hurtboxes (green) and attack hitboxes (red) in the arena.

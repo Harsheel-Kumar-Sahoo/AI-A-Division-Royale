@@ -6,6 +6,7 @@
     { "name": "Ujjwal", "face": "ujj.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
     { "name": "Narendra", "face": "narendra.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
     { "name": "Dhruv", "face": "dhruv.png", "className": "bruiser",   "color": "#9b59b6", "catchphrase": "Almost an avenger" },
-    { "name": "Siyaar",  "face": "adarsh.png", "className": "thrower",   "color": "#e67e22", "catchphrase": "Bas extra classes lagwata hai" }
+    { "name": "Siyaar",  "face": "adarsh.png", "className": "thrower",   "color": "#e67e22", "catchphrase": "Bas extra classes lagwata hai" },
+    { "name": "Mayank", "face": "mayank.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" }
   ]
 }

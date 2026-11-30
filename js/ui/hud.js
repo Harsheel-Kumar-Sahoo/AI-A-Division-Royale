@@ -1,5 +1,5 @@
 // hud.js - in-game overlay: player + target health/special/stamina bars with a lagging damage trail,
-// face portraits, combo counter, special-ready prompt, dummy-mode label and control hints.
+// face portraits, combo counter, special-ready prompt, rival-mode label and control hints.
 // Imports: CONFIG, utils. Exports: HUD.
 
 import { CONFIG } from '../config.js';
@@ -122,7 +122,7 @@ export class HUD {
     this.panel(ctx, p, 20, 14, false, this.lagP);
     this.panel(ctx, d.target, 1280 - 215 - PANEL_W, 14, true, this.lagT); // right edge kept clear for the pause/fullscreen buttons
 
-    // dummy mode label (also a tap target)
+    // rival mode label (also a tap target)
     roundRectPath(ctx, 440, 88, 400, 32, 16);
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fill();
@@ -147,7 +147,7 @@ export class HUD {
 
     // controls hint (keyboard only)
     if (!d.touch) {
-      label(ctx, 'A/D move  \u00B7  W jump  \u00B7  J punch  \u00B7  K kick/throw  \u00B7  L special  \u00B7  S block  \u00B7  T dummy mode  \u00B7  P pause  \u00B7  M sound',
+      label(ctx, 'A/D move  \u00B7  W jump  \u00B7  J punch  \u00B7  K kick/throw  \u00B7  L special  \u00B7  S block  \u00B7  T rival mode  \u00B7  P pause  \u00B7  M sound',
         640, 700, 15, 'center', 'rgba(255,255,255,0.85)');
     }
   }
