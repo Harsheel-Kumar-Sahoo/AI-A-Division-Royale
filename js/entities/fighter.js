@@ -1,7 +1,7 @@
-// fighter.js - base class for every combatant (player, rival, later enemies and bosses):
+// fighter.js - base class for every combatant (player, wave enemies, later bosses):
 // movement + physics, state machine (idle/walk/jump/attack/block/hurt/special/ko), input buffer, stamina,
-// special meter and sprite animation. Damage is resolved by systems/combat.js; this class only changes its
-// own state when told to (enterHurt, enterKO, guardBreak).
+// special meter, pickup buffs (speed / damage / shield) and sprite animation. Damage is resolved by
+// systems/combat.js; this class only changes its own state when told to (enterHurt, enterKO, guardBreak).
 // Imports: CONFIG, utils, SpriteAnimator, drawCharacter. Exports: Fighter.
 
 import { CONFIG } from '../config.js';
@@ -12,6 +12,7 @@ import { drawCharacter } from '../systems/draw-character.js';
 const C = CONFIG.combat;
 const A = CONFIG.arena;
 const FRICTION = { hurt: 700, attack: 1400, special: 1800, ko: 600, block: 2600 };
+const TAU = Math.PI * 2;
 
 export class Fighter {
   // character = roster entry, sheet = sprite sheet from SpriteFactory
@@ -27,20 +28,27 @@ export class Fighter {
     this.world = opts.world || {};
     this.an = new SpriteAnimator();
 
-    // multipliers (waves, upgrades and pickups change these in later stages)
+    // multipliers (waves and upgrades change these)
     this.dmgMul = opts.dmgMul || 1;
     this.speedMul = opts.speedMul || 1;
     this.defMul = 1;
+    this.meterGain = 1;
     this.maxHp = Math.round(this.cls.hp * (opts.hpMul || 1));
     this.damage = this.cls.damage;
     this.speed = this.cls.speed;
     this.jumpV = this.cls.jump;
 
+    // pickup buffs: seconds remaining
+    this.buffs = { speed: 0, damage: 0, shield: 0 };
+
     this.buf = { punch: 0, kick: 0, special: 0, jump: 0 };
     this.intent = { moveX: 0, block: false };
     this.maxCombo = 0;
     this.fadeOnKO = false;
+    this.keepFacing = false; // true = AI controls facing (moving backwards does not turn the fighter around)
+    this.aura = null;        // css colour of a pulsing ring under the feet (elite enemies)
     this.showTag = true;
+    this.tagSize = this.scale > 1 ? 20 : 16;
     this.hurtRect = { x: 0, y: 0, w: 0, h: 0 };
 
     this.reset(opts.x === undefined ? 640 : opts.x, opts.facing || 1);
@@ -71,6 +79,7 @@ export class Fighter {
     this.koTime = 0;
     this.time = 0;
     for (const k in this.buf) this.buf[k] = 0;
+    for (const k in this.buffs) this.buffs[k] = 0;
     this.an.play('idle', { restart: true });
   }
 
@@ -80,6 +89,9 @@ export class Fighter {
   isInvulnerable() {
     return this.invuln > 0 || this.state === 'special' || this.state === 'ko';
   }
+
+  moveMul() { return this.speedMul * (this.buffs.speed > 0 ? CONFIG.pickups.types.speed.mult : 1); }
+  damageMult() { return this.dmgMul * (this.buffs.damage > 0 ? CONFIG.pickups.types.damage.mult : 1); }
 
   // Body rectangle used as the target for hits (reused object).
   hurtbox() {
@@ -111,7 +123,7 @@ export class Fighter {
     }
   }
 
-  addMeter(n) { this.meter = clamp(this.meter + n, 0, C.specialMax); }
+  addMeter(n) { this.meter = clamp(this.meter + n * this.meterGain, 0, C.specialMax); }
 
   startAttack(kind) {
     const type = kind === 'kick' && this.cls.ranged ? 'throw' : kind;
@@ -181,6 +193,7 @@ export class Fighter {
   update(dt) {
     this.time += dt;
     for (const k in this.buf) if (this.buf[k] > 0) this.buf[k] -= dt;
+    for (const k in this.buffs) if (this.buffs[k] > 0) this.buffs[k] -= dt;
     if (this.invuln > 0) this.invuln -= dt;
     if (this.flash > 0) this.flash -= dt;
     if (this.blockFlash > 0) this.blockFlash -= dt;
@@ -270,9 +283,9 @@ export class Fighter {
 
     // Movement
     const mx = it.moveX;
-    const target = mx * this.speed * this.speedMul;
+    const target = mx * this.speed * this.moveMul();
     this.vx = approach(this.vx, target, (this.onGround ? 3600 : 2000) * dt);
-    if (Math.abs(mx) > 0.15) this.facing = mx > 0 ? 1 : -1;
+    if (!this.keepFacing && Math.abs(mx) > 0.15) this.facing = mx > 0 ? 1 : -1;
 
     // Jump
     if (this.buf.jump > 0 && this.onGround) {
@@ -288,7 +301,7 @@ export class Fighter {
     if (this.buf.special > 0) {
       this.buf.special = 0;
       if (this.meter >= C.specialMax) { this.startSpecial(); return; }
-      if (w.audio) w.audio.play('deny');
+      if (w.audio && this.team === 0) w.audio.play('deny');
     }
 
     // Attacks
@@ -341,6 +354,21 @@ export class Fighter {
     if (this.invuln > 0) alpha = Math.floor(this.invuln * 24) % 2 ? 0.4 : 1;
     if (this.fadeOnKO && this.state === 'ko') alpha = clamp(1 - (this.koTime - 1.0) / 0.6, 0, 1);
     if (alpha <= 0) return;
+    const s = this.scale;
+    const alive = this.state !== 'ko';
+
+    // pulsing ring under the feet (elite enemies)
+    if (this.aura && alive) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.25 * pulse;
+      ctx.strokeStyle = this.aura;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(this.x, A.floorY + 2, 52 * s, 12 * s, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     let flash = null;
     if (this.flash > 0) flash = 'rgba(255,255,255,0.7)';
@@ -349,13 +377,30 @@ export class Fighter {
 
     drawCharacter(ctx, this.sheet, this.an, this.x, this.y, {
       facing: this.facing,
-      scale: this.scale,
+      scale: s,
       alpha,
       flash,
       groundY: A.floorY,
       name: this.name,
       color: this.color,
-      tag: this.showTag && this.state !== 'ko',
+      tag: this.showTag && alive,
+      tagSize: this.tagSize,
     });
+
+    // shield bubble (blinks when about to run out)
+    if (this.buffs.shield > 0 && alive) {
+      const blink = this.buffs.shield < 1.5 && Math.floor(this.time * 10) % 2;
+      if (!blink) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(this.x, this.y - 78 * s, 72 * s, 0, TAU);
+        ctx.fillStyle = 'rgba(120,190,255,0.16)';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(154,209,255,0.85)';
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
   }
 }

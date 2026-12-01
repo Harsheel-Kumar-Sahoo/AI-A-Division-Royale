@@ -15,6 +15,8 @@ import { initRotateOverlay, initFullscreenButton, tryLockLandscape } from './ui/
 import { MenuScene } from './scenes/menu-scene.js';
 import { SelectScene } from './scenes/select-scene.js';
 import { GameScene } from './scenes/game-scene.js';
+import { UpgradeScene } from './scenes/upgrade-scene.js';
+import { GameOverScene } from './scenes/gameover-scene.js';
 
 // Block scrolling, pinch zoom, text selection and long-press menus during play
 // (form fields and .scrollable panels stay usable).
@@ -77,6 +79,8 @@ async function boot() {
   game.scenes.register('menu', MenuScene);
   game.scenes.register('select', SelectScene);
   game.scenes.register('game', GameScene);
+  game.scenes.register('upgrade', UpgradeScene);
+  game.scenes.register('gameover', GameOverScene);
   game.scenes.go('menu');
 
   const STEP = CONFIG.loop.step;

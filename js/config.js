@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   title: 'AI-A DIVISION ROYALE',
-  version: '0.3.1 (Stage 3 fixes)',
+  version: '0.4.0 (Stage 4)',
   storagePrefix: 'schoolBrawl.v1.', // kept so existing settings and scores survive the rename
 
   debug: { hitboxes: false }, // true = draw hurtboxes (green) and attack hitboxes (red) in the arena
@@ -116,7 +116,7 @@ export const CONFIG = {
     specialGainOnHurt: 5,
     specialDuration: 0.6,
     specialFireTime: 0.3,
-    specialReachY: 170,          // vertical reach of the special (jump over it if you can!)
+    specialReachY: 120,          // vertical reach of the special: a normal jump (about 160 px) clears it
     knockback: { light: 260, heavy: 430 },
     shake: { light: 4, heavy: 10 },
     body: { w: 52, h: 150, reach: 10, punchY: 125, punchH: 55, kickY: 105, kickH: 65 },
@@ -129,36 +129,34 @@ export const CONFIG = {
     damageNumberLife: 0.8,
   },
 
-  // Stage 3 training room: you vs. one computer rival that respawns after each KO.
-  testArena: {
-    rivalHpMul: 2,
-    rivalDamageMul: 0.7,                    // rival hits a bit softer so weak classes can survive the training room
-    respawnDelay: 2.0,
-    defaultMode: 'fight',                   // the rival starts in this mode
-    modes: ['fight', 'passive', 'block'],   // T / tap cycles through these in order
-    attackEvery: [0.9, 1.8],
-  },
-
   waves: {
-    baseCount: 3, perWave: 1.5, maxOnScreen: 12,
-    hpScale: 0.08, damageScale: 0.08,
+    baseCount: 3, perWave: 1.5,          // enemies in wave n = floor(baseCount + n * perWave)
+    maxOnScreen: 12, maxPerWave: 30,
+    hpScale: 0.08, damageScale: 0.08,    // +8% per wave
+    enemyHpMul: 0.6,                     // base strength of a wave enemy compared to the same class as a player
+    enemyDamageMul: 0.65,
     bossEvery: 5, attackTokens: 3,
     spawnInterval: 0.8, bannerTime: 2.0,
+    castSize: 8,                         // each wave draws its enemies from this many different classmates
+    // Stage 4 stand-in for the boss (Stage 5 replaces it with the real boss system)
+    eliteScale: 1.4, eliteHpMul: 5, eliteDamageMul: 1.15, eliteCountMul: 0.6,
     upgradeChoices: 3, wavesPerBackground: 3,
     backgrounds: ['classroom', 'playground', 'corridor', 'canteen', 'rooftop'],
     upgrades: {
-      hp:      { label: '+HP',            amount: 25 },
-      damage:  { label: '+Damage',        amount: 0.15 },
-      speed:   { label: '+Speed',         amount: 0.10 },
-      special: { label: '+Special charge', amount: 30 },
-      heal:    { label: 'Heal',           amount: 0.5 },
+      hp:      { label: '+HP',             amount: 25 },
+      damage:  { label: '+Damage',         amount: 0.15 },
+      speed:   { label: '+Speed',          amount: 0.10 },
+      special: { label: '+Special charge', amount: 30, gainBonus: 0.2 },
+      heal:    { label: 'Heal',            amount: 0.5 },
     },
   },
 
   ai: {
-    attackDelay: [0.6, 1.6],
-    circleDistance: [160, 260],
+    attackDelay: [0.6, 1.6],     // seconds an enemy waits between attacks
+    circleDistance: [160, 260],  // preferred distance while waiting for an attack token
     rangedKeepDistance: 380,
+    reactRange: 150,             // enemies only try to block / dodge your attacks inside this distance
+    engageTimeout: 4,            // an enemy that cannot reach you gives its token back after this long
     difficulty: {
       easy:   { dodge: 0.05, block: 0.10, damageMul: 0.8, speedMul: 0.9 },
       normal: { dodge: 0.12, block: 0.20, damageMul: 1.0, speedMul: 1.0 },
@@ -176,7 +174,8 @@ export const CONFIG = {
   },
 
   pickups: {
-    dropChance: 0.25, lifetime: 10,
+    dropChance: 0.25, lifetime: 10, eliteDrops: 2,
+    weights: { health: 40, speed: 20, damage: 20, shield: 20 },
     types: {
       health: { heal: 35 },
       speed:  { mult: 1.4, duration: 8 },
@@ -211,8 +210,8 @@ export const CONFIG = {
         confirm: ['Enter', 'Space', 'KeyJ'],
         back: ['Escape', 'Backspace', 'KeyK'],
         pause: ['Escape', 'KeyP'],
-        tool: ['KeyT'],   // in the arena: change rival mode
-        quit: ['KeyQ'],   // on pause / defeat screens
+        tool: ['KeyT'],   // spare utility key (unused in survival)
+        quit: ['KeyQ'],   // on pause screen
         mute: ['KeyM'],
       },
     },

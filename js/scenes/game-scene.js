@@ -1,25 +1,27 @@
-// game-scene.js - Stage 3: the combat training room (reached via Play Survival > pick a fighter).
-// Your fighter vs. one computer rival (fights back by default); includes camera shake, hit-pause,
-// slow-mo KO, HUD, a basic pause menu and a defeat screen. Stage 4 turns this into the wave-survival mode.
-// Imports: Scene, CONFIG, utils, Camera, ParticleSystem, ProjectilePool, Player, Rival, Combat, HUD. Exports: GameScene.
+// game-scene.js - SURVIVAL mode (Play Survival > pick a fighter): endless waves of classmates with AI,
+// attack tokens, pickups, between-wave upgrades, camera shake / hit-pause, HUD, pause menu, and the hand-off
+// to the Game Over scene (which shows stats and the top-5 scores).
+// Every 5th wave spawns an ELITE classmate for now; Stage 5 replaces it with the real boss.
+// Imports: Scene, CONFIG, utils, Camera, ParticleSystem, ProjectilePool, Player, Enemy, Pickup, Combat,
+//          AttackTokens, WaveManager, HUD. Exports: GameScene.
 
 import { Scene } from '../core/scene-manager.js';
 import { CONFIG } from '../config.js';
-import { roundRectPath, pointInRect, pick, clamp, easeOutBack, formatTime } from '../utils.js';
+import { roundRectPath, pointInRect, clamp, easeOutBack, rectsOverlap, chance, rand } from '../utils.js';
 import { Camera } from '../core/camera.js';
 import { ParticleSystem } from '../entities/particle.js';
 import { ProjectilePool } from '../entities/projectile.js';
 import { Player } from '../entities/player.js';
-import { Rival } from '../entities/enemy.js';
+import { Enemy } from '../entities/enemy.js';
+import { Pickup, rollDrop, PICKUP_INFO } from '../entities/pickup.js';
 import { Combat } from '../systems/combat.js';
+import { AttackTokens } from '../systems/ai.js';
+import { WaveManager, applyUpgrade } from '../systems/wave-manager.js';
 import { HUD } from '../ui/hud.js';
 
 const PAUSE_ITEMS = ['Resume', 'Sound', 'Quit to Menu'];
 const PAUSE_RECTS = PAUSE_ITEMS.map((_, i) => ({ x: 490, y: 290 + i * 74, w: 300, h: 58 }));
-const OVER_RECTS = [{ x: 380, y: 470, w: 240, h: 60 }, { x: 660, y: 470, w: 240, h: 60 }];
-const MODE_BTN = { x: 440, y: 88, w: 400, h: 32 };
-const MODE_LABELS = { fight: 'Fights back', passive: 'Passive', block: 'Blocking' };
-const OVER_INPUT_DELAY = 2.0; // seconds before the defeat buttons react (so button-mashing does not skip the screen)
+const MAX_PICKUPS = 8;
 
 function drawButton(ctx, r, text, selected) {
   const theme = CONFIG.theme;
@@ -42,81 +44,194 @@ function drawButton(ctx, r, text, selected) {
 export class GameScene extends Scene {
   enter(params) {
     const g = this.game;
-    const T = CONFIG.testArena;
     this.params = params || {};
     const roster = g.roster;
     const pc = roster.find((c) => c.id === this.params.fighterId) || roster[0];
-    const others = roster.filter((c) => c.id !== pc.id);
-    const rc = others.length ? pick(others) : pc;
+    this.pc = pc;
+    this.diff = CONFIG.ai.difficulty[g.settings.difficulty] || CONFIG.ai.difficulty.normal;
 
     this.camera = new Camera();
     this.particles = new ParticleSystem(CONFIG.pools.particles);
     this.projectiles = new ProjectilePool(CONFIG.pools.projectiles);
-    const world = { audio: g.audio, particles: this.particles, camera: this.camera };
+    this.world = { audio: g.audio, particles: this.particles, camera: this.camera };
 
-    this.player = new Player(pc, g.sprites.get(pc), { x: 360, facing: 1, team: 0, group: 'p1', world });
-    this.rival = new Rival(rc, g.sprites.get(rc), {
-      x: 920, facing: -1, team: 1, hpMul: T.rivalHpMul, dmgMul: T.rivalDamageMul, world,
-    });
-    this.fighters = [this.player, this.rival];
+    this.player = new Player(pc, g.sprites.get(pc), { x: 640, facing: 1, team: 0, group: 'p1', world: this.world });
+    this.enemies = [];
+    this.fighters = [this.player];
+    this.pickups = [];
+    this.tokens = new AttackTokens(CONFIG.waves.attackTokens);
+    this.aiWorld = { player: this.player, tokens: this.tokens };
     this.combat = new Combat({
       particles: this.particles, projectiles: this.projectiles, camera: this.camera, audio: g.audio,
       onKO: (a, t) => this.onKO(a, t),
+      onHit: (a, t) => this.onHit(a, t),
     });
     this.hud = new HUD();
 
-    this.t = 0;          // real time (animations of UI)
+    this.t = 0;          // real time (UI animations)
     this.time = 0;       // play time
     this.kills = 0;
     this.slow = 0;
-    this.respawn = 0;
     this.banner = null;
+    this.warm = [];      // sprite sheets still to be built during the wave banner
+    this.focus = null;   // last enemy the player hit (shown in the HUD)
+    this.focusT = 0;
     this.paused = false;
     this.psel = 0;
     this.over = false;
     this.overT = 0;
-    this.osel = 0;
+    this.finished = false;
+
+    this.waves = new WaveManager({
+      roster, playerId: pc.id, diff: this.diff,
+      onSpawn: (spec) => this.spawnEnemy(spec),
+      onWaveStart: (n, boss, total, cast) => this.onWaveStart(n, boss, total, cast),
+      onWaveClear: (n) => this.onWaveClear(n),
+      onUpgrade: (n) => this.game.scenes.push('upgrade', { wave: n }),
+    });
 
     g.touch.setVisible(true);
+    this.waves.startWave(1);
   }
 
   exit() { this.game.touch.setVisible(false); }
 
-  // ---------- events ----------
+  // The upgrade scene was pushed on top of this one
+  pause() { this.game.touch.setVisible(false); }
+
+  // The upgrade scene was closed: result = { key }
+  resume(result) {
+    if (this.over) return;
+    this.game.touch.setVisible(true);
+    if (result && result.key) {
+      const msg = applyUpgrade(this.player, result.key);
+      this.particles.text(this.player.x, this.player.y - 215, msg, { color: '#ffd93d', size: 32, life: 1.4, vy: -70 });
+      this.particles.stars(this.player.x, this.player.y - 90, 8, '#ffd93d');
+      this.game.audio.play('pickup');
+    }
+    this.waves.nextWave();
+  }
+
+  // ---------- wave events ----------
+  onWaveStart(n, boss, total, cast) {
+    this.warm = cast.slice(); // build their sprite sheets one per step while the banner is up
+    this.bossWave = boss;
+    this.showBanner(
+      boss ? 'ELITE WAVE ' + n : 'WAVE ' + n,
+      boss ? 'A tough classmate leads the charge!' : total + ' classmates incoming',
+      boss ? 2.2 : CONFIG.waves.bannerTime,
+      boss ? '#ff6b6b' : '#ffd93d'
+    );
+    this.game.audio.play(boss ? 'bossIntro' : 'waveStart');
+  }
+
+  onWaveClear(n) {
+    this.projectiles.clear();
+    this.showBanner('WAVE ' + n + ' COMPLETE!', 'Get ready to power up', CONFIG.waves.bannerTime, '#6ee7a8');
+    this.game.audio.play('victory');
+  }
+
+  spawnEnemy(s) {
+    const g = this.game;
+    const sheet = g.sprites.get(s.character);
+    const x = s.side < 0 ? 70 : 1210;
+    const e = new Enemy(s.character, sheet, {
+      x, facing: -s.side, team: 1,
+      hpMul: s.hpMul, dmgMul: s.dmgMul,
+      speedMul: this.diff.speedMul * rand(0.92, 1.08),
+      scale: s.scale, elite: s.elite, diff: this.diff,
+      world: this.world,
+    });
+    e.invuln = 0.5; // short flicker on arrival
+    this.enemies.push(e);
+    this.rebuild();
+    this.particles.ring(x, e.y - 6, 90 * s.scale, { color: '#ffffff', life: 0.45, squash: 0.3 });
+    this.particles.dust(x, e.y, 6);
+  }
+
+  rebuild() { this.fighters = [this.player, ...this.enemies]; }
+
+  aliveCount() {
+    let n = 0;
+    for (const e of this.enemies) if (e.state !== 'ko') n++;
+    return n;
+  }
+
+  // ---------- combat events ----------
+  onHit(att, tgt) {
+    if (att === this.player && tgt !== this.player) {
+      this.focus = tgt;
+      this.focusT = 4;
+    }
+  }
+
   onKO(att, tgt) {
     const g = this.game;
-    if (tgt === this.rival) {
-      this.kills++;
-      this.respawn = CONFIG.testArena.respawnDelay;
-      this.slow = 0.5;
-      this.showBanner('K.O.!', 1.3, '#ffd93d');
-    } else if (tgt === this.player) {
+    if (tgt === this.player) {
       this.over = true;
       this.overT = 0;
       this.slow = 0.9;
       g.touch.setVisible(false);
       g.audio.play('gameOver');
-      this.showBanner('DEFEATED', 1.6, '#ff6b6b');
+      this.showBanner('DEFEATED', 1.8, '', '#ff6b6b');
+      return;
+    }
+    this.kills++;
+    this.tokens.release(tgt);
+    this.dropFor(tgt);
+    if (this.aliveCount() === 0 && this.waves.toSpawn === 0) {
+      this.slow = 0.5;
+      this.showBanner('K.O.!', 1.0, '', '#ffd93d');
     }
   }
 
-  showBanner(text, dur, color) { this.banner = { text, t: 0, dur, color }; }
-
-  cycleMode() {
-    const modes = CONFIG.testArena.modes;
-    const next = modes[(modes.indexOf(this.rival.mode) + 1) % modes.length];
-    this.rival.setMode(next);
-    this.game.audio.play('ui');
+  dropFor(e) {
+    if (e.elite) {
+      for (let i = 0; i < CONFIG.pickups.eliteDrops; i++) this.addPickup(rollDrop(), e.x + (i ? 40 : -40));
+    } else if (chance(CONFIG.pickups.dropChance)) {
+      this.addPickup(rollDrop(), e.x);
+    }
   }
 
-  respawnRival() {
-    const d = this.rival;
-    const x = this.player.x < 640 ? 1000 : 280;
-    d.reset(x, x > this.player.x ? -1 : 1);
-    d.invuln = 1.0;
-    d.thinkT = 1.0;
-    this.particles.ring(x, d.y - 6, 120, { color: '#ffffff', life: 0.5, squash: 0.3 });
-    this.particles.dust(x, d.y, 8);
+  addPickup(type, x) {
+    if (this.pickups.length >= MAX_PICKUPS) this.pickups.shift();
+    this.pickups.push(new Pickup(type, x));
+  }
+
+  collect(pk) {
+    const T = CONFIG.pickups.types;
+    const p = this.player;
+    const ps = this.particles;
+    const col = PICKUP_INFO[pk.type].color;
+    let text = '';
+    switch (pk.type) {
+      case 'health': {
+        const before = p.hp;
+        p.hp = Math.min(p.maxHp, p.hp + T.health.heal);
+        text = '+' + Math.round(p.hp - before) + ' HP';
+        break;
+      }
+      case 'speed':
+        p.buffs.speed = T.speed.duration;
+        text = 'SPEED UP!';
+        break;
+      case 'damage':
+        p.buffs.damage = T.damage.duration;
+        text = 'DAMAGE UP!';
+        break;
+      default:
+        p.buffs.shield = T.shield.duration;
+        text = 'SHIELD!';
+        break;
+    }
+    ps.text(p.x, p.y - 200, text, { color: col, size: 30, life: 1.0, vy: -80 });
+    ps.stars(pk.x, pk.y - 30, 6, col);
+    this.game.audio.play('pickup');
+  }
+
+  showBanner(text, dur, subOrColor, color) {
+    // showBanner(text, dur, sub, color) - sub may be '' for no second line
+    this.banner = { text, sub: dur !== undefined && typeof subOrColor === 'string' ? subOrColor : '', t: 0, dur, color: color || '#ffd93d' };
   }
 
   // ---------- pause ----------
@@ -152,20 +267,18 @@ export class GameScene extends Scene {
     }
   }
 
-  // ---------- defeat screen ----------
-  updateOver() {
-    if (this.overT < OVER_INPUT_DELAY) return;
-    const input = this.game.input;
-    const p = input.pointer;
-    const retry = () => this.game.scenes.go('game', this.params);
-    const menu = () => this.game.scenes.go('menu');
-    if (input.menuPressed('left') || input.menuPressed('right')) this.osel = 1 - this.osel;
-    if (input.menuPressed('confirm')) { if (this.osel === 0) retry(); else menu(); return; }
-    if (input.menuPressed('quit') || input.menuPressed('pause')) { menu(); return; }
-    if (p.pressed) {
-      if (pointInRect(p.x, p.y, OVER_RECTS[0])) retry();
-      else if (pointInRect(p.x, p.y, OVER_RECTS[1])) menu();
-    }
+  // ---------- end of run ----------
+  finish() {
+    if (this.finished) return;
+    this.finished = true;
+    const g = this.game;
+    const p = this.player;
+    const result = {
+      character: p.name, wave: this.waves.wave, kills: this.kills,
+      maxCombo: p.maxCombo, time: Math.floor(this.time),
+    };
+    const rank = g.storage.addHighScore(result);
+    g.scenes.go('gameover', Object.assign({ fighterId: this.pc.id, rank }, result));
   }
 
   // ---------- update ----------
@@ -176,39 +289,63 @@ export class GameScene extends Scene {
 
     if (input.menuPressed('mute')) g.audio.toggleSound();
     if (this.paused) { this.updatePause(); return; }
-    if (!this.over && input.menuPressed('pause')) { this.openPause(); return; }
-    if (this.over) {
-      this.overT += dt; // real time, so the defeat screen appears even during hit-pause / slow-mo
-      this.updateOver();
-    }
 
-    if (!this.over) {
-      if (input.menuPressed('tool')) this.cycleMode();
-      if (input.pointer.pressed && pointInRect(input.pointer.x, input.pointer.y, MODE_BTN)) this.cycleMode();
+    if (this.over) {
+      this.overT += dt; // real time, so this works during hit-pause and slow-mo
+      if (this.overT >= 2.4 || (this.overT >= 1.2 && input.pointer.pressed)) { this.finish(); return; }
+    } else {
+      if (input.menuPressed('pause')) { this.openPause(); return; }
       this.player.sample(input); // every step, so presses during hit-pause are buffered
     }
+
     if (this.banner) {
       this.banner.t += dt;
       if (this.banner.t >= this.banner.dur) this.banner = null;
     }
+    if (this.focusT > 0) this.focusT -= dt;
 
+    const focus = this.focus && this.focusT > 0 && this.enemies.includes(this.focus) ? this.focus : null;
     const frozen = this.camera.pause > 0;
     this.camera.update(dt);
-    this.hud.update(dt, this.player, this.rival);
+    this.hud.update(dt, this.player, focus);
     if (frozen) return;
 
     let wdt = dt;
     if (this.slow > 0) { this.slow -= dt; wdt = dt * 0.35; }
     if (!this.over) this.time += dt;
 
-    this.rival.think(wdt, this.player);
-    if (this.rival.state === 'ko') {
-      this.respawn -= wdt;
-      if (this.respawn <= 0) this.respawnRival();
-    }
+    // build the next wave's sprite sheets one at a time while the banner is up
+    if (this.warm.length && this.waves.state === 'intro') g.sprites.get(this.warm.shift());
+
+    if (!this.over) this.waves.update(wdt, this.aliveCount());
+
+    for (const e of this.enemies) e.think(wdt, this.aiWorld);
     for (const f of this.fighters) f.update(wdt);
     this.combat.update(wdt, this.fighters);
+
+    // pickups
+    for (const pk of this.pickups) {
+      pk.update(wdt);
+      if (!pk.dead && this.player.state !== 'ko' && rectsOverlap(pk.rect(), this.player.hurtbox())) {
+        this.collect(pk);
+        pk.dead = true;
+      }
+    }
+    this.pickups = this.pickups.filter((pk) => !pk.dead);
+
     this.particles.update(wdt);
+
+    // remove enemies that finished fading out
+    let removed = false;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.state === 'ko' && e.koTime > 1.7) {
+        this.tokens.release(e);
+        this.enemies.splice(i, 1);
+        removed = true;
+      }
+    }
+    if (removed) this.rebuild();
   }
 
   // ---------- drawing ----------
@@ -253,7 +390,7 @@ export class GameScene extends Scene {
     ctx.fillText('ROYALE', 640, 206);
     ctx.font = '700 20px ' + font;
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.fillText('~ training room ~', 640, 254);
+    ctx.fillText('~ wave ' + this.waves.wave + ' ~', 640, 254);
     ctx.fillStyle = '#e8dcc0';
     ctx.fillRect(420, 292, 120, 6);
 
@@ -299,7 +436,8 @@ export class GameScene extends Scene {
     ctx.save();
     ctx.translate(cam.x, cam.y);
     this.drawArena(ctx);
-    this.rival.render(ctx);
+    for (const pk of this.pickups) pk.render(ctx);
+    for (const e of this.enemies) e.render(ctx);
     this.player.render(ctx);
 
     // "you are here" arrow above the player's name tag
@@ -324,71 +462,53 @@ export class GameScene extends Scene {
     if (CONFIG.debug.hitboxes) this.drawDebug(ctx);
     ctx.restore();
 
+    const focus = this.focus && this.focusT > 0 && this.enemies.includes(this.focus) ? this.focus : null;
     this.hud.render(ctx, {
       player: this.player,
-      target: this.rival,
-      label: 'RIVAL: ' + MODE_LABELS[this.rival.mode].toUpperCase() + '   (T / tap to change)',
+      target: focus,
+      wave: this.waves.wave,
+      boss: this.waves.isBossWave,
+      left: this.waves.toSpawn + this.aliveCount(),
       kills: this.kills,
       touch: this.game.touch.enabled,
     });
 
-    // big banner (K.O.!, DEFEATED)
+    // big banner (WAVE n, WAVE COMPLETE, K.O., DEFEATED)
     if (this.banner) {
       const b = this.banner;
       const k = easeOutBack(clamp(b.t / 0.3, 0, 1));
       const a = clamp((b.dur - b.t) / 0.3, 0, 1);
+      const long = b.text.length > 9;
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.translate(640, 300);
+      ctx.translate(640, 290);
       ctx.rotate(-0.05);
       ctx.scale(0.4 + 0.6 * k, 0.4 + 0.6 * k);
-      ctx.font = '900 120px ' + font;
+      ctx.font = '900 ' + (long ? 84 : 120) + 'px ' + font;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 18;
+      ctx.lineWidth = 16;
       ctx.strokeStyle = theme.ink;
       ctx.strokeText(b.text, 0, 0);
       ctx.fillStyle = b.color;
       ctx.fillText(b.text, 0, 0);
+      if (b.sub) {
+        ctx.font = '900 32px ' + font;
+        ctx.lineWidth = 8;
+        ctx.strokeText(b.sub, 0, 78);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(b.sub, 0, 78);
+      }
       ctx.restore();
     }
 
-    if (this.over && this.overT > 1.0) this.drawOver(ctx);
+    if (this.over) {
+      const k = clamp((this.overT - 0.6) / 0.8, 0, 1);
+      ctx.fillStyle = 'rgba(0,0,0,' + 0.5 * k + ')';
+      ctx.fillRect(0, 0, 1280, 720);
+    }
     if (this.paused) this.drawPause(ctx);
-  }
-
-  drawOver(ctx) {
-    const theme = CONFIG.theme;
-    const k = clamp((this.overT - 1.0) / 0.4, 0, 1);
-    ctx.fillStyle = 'rgba(0,0,0,' + 0.6 * k + ')';
-    ctx.fillRect(0, 0, 1280, 720);
-    if (this.overT < 1.6) return;
-
-    roundRectPath(ctx, 340, 150, 600, 410, 22);
-    ctx.fillStyle = theme.paper;
-    ctx.fill();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = theme.ink;
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '900 56px ' + theme.font;
-    ctx.fillStyle = '#b4472f';
-    ctx.fillText('DEFEATED!', 640, 215);
-    ctx.font = '700 24px ' + theme.font;
-    ctx.fillStyle = theme.ink;
-    ctx.fillText(this.player.name + ' went down', 640, 268);
-    ctx.font = '900 26px ' + theme.font;
-    ctx.fillText('Rivals floored: ' + this.kills, 640, 330);
-    ctx.fillText('Best combo: ' + this.player.maxCombo, 640, 372);
-    ctx.fillText('Time: ' + formatTime(this.time), 640, 414);
-    const ready = this.overT >= OVER_INPUT_DELAY;
-    ctx.globalAlpha = ready ? 1 : 0.55;
-    drawButton(ctx, OVER_RECTS[0], 'Retry', this.osel === 0);
-    drawButton(ctx, OVER_RECTS[1], 'Menu', this.osel === 1);
-    ctx.globalAlpha = 1;
   }
 
   drawPause(ctx) {

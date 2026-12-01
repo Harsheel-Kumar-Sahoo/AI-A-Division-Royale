@@ -1,6 +1,6 @@
 // combat.js - hit detection and damage resolution: melee hitboxes, projectiles, area specials, blocking,
-// knockback, hit-stun chains, combos, special meter gain, and all the hit effects (stars, numbers, shake,
-// hit-pause, sound). Fighters are told what happened via enterHurt / enterKO / guardBreak.
+// shield pickup, knockback, hit-stun chains, combos, special meter gain, and all the hit effects (stars,
+// numbers, shake, hit-pause, sound). Fighters are told what happened via enterHurt / enterKO / guardBreak.
 // Imports: CONFIG, utils. Exports: Combat.
 
 import { CONFIG } from '../config.js';
@@ -10,13 +10,14 @@ const C = CONFIG.combat;
 const PROJECTILE_KINDS = ['book', 'chalk', 'plane'];
 
 export class Combat {
-  // o: { particles, projectiles, camera, audio, onKO(attacker, target) }
+  // o: { particles, projectiles, camera, audio, onKO(attacker, target), onHit(attacker, target, damage, killed) }
   constructor(o) {
     this.particles = o.particles;
     this.projectiles = o.projectiles;
     this.camera = o.camera;
     this.audio = o.audio;
     this.onKO = o.onKO || (() => {});
+    this.onHit = o.onHit || (() => {});
     this.box = { x: 0, y: 0, w: 0, h: 0 };
   }
 
@@ -141,11 +142,21 @@ export class Combat {
     const sc = tgt.scale;
     const px = tgt.x - dir * 14 * sc;
     const py = tgt.y - (info.kind === 'special' ? 70 : 100) * sc;
+    const ps = this.particles;
+
+    // ---- shield pickup: absorbs everything ----
+    if (tgt.buffs.shield > 0) {
+      tgt.blockFlash = 0.12;
+      ps.sparks(px, py, 6, '#9ad1ff');
+      ps.text(px, py - 30, 'SHIELD', { color: '#9ad1ff', size: 20 });
+      this.camera.shake(2, 0.1);
+      if (this.audio) this.audio.play('block');
+      return true;
+    }
 
     const bonus = Math.min(C.comboBonusMax, att.combo * C.comboBonusPerHit);
-    const raw = info.base * att.dmgMul * (1 + bonus);
+    const raw = info.base * att.damageMult() * (1 + bonus);
     const defMul = tgt.cls.defense * tgt.defMul;
-    const ps = this.particles;
 
     // ---- blocked (only from the front, never against specials) ----
     const blocked = info.kind !== 'special' && tgt.state === 'block' && (srcX - tgt.x) * tgt.facing > 0;
@@ -162,6 +173,7 @@ export class Combat {
       ps.text(px, py - 30, String(dmg), { color: '#9ad1ff', size: 20 });
       this.camera.shake(2, 0.1);
       if (this.audio) this.audio.play('block');
+      this.onHit(att, tgt, dmg, false);
       if (tgt.stamina <= 0) tgt.guardBreak();
       return true;
     }
@@ -202,6 +214,7 @@ export class Combat {
     this.camera.hitPause(killed ? 0.12 : heavy ? C.hitPause * 1.5 : C.hitPause);
     if (this.audio) this.audio.play(killed ? 'ko' : info.sfx || 'hit');
 
+    this.onHit(att, tgt, dmg, killed);
     if (killed) this.onKO(att, tgt);
     return true;
   }

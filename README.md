@@ -3,7 +3,7 @@
 A funny, school-themed 2D fighter for the browser. Your classmates' faces become the fighters.
 Vanilla JavaScript (ES modules) + HTML5 Canvas. No frameworks, no build step, no external assets.
 
-**Status:** Stage 3 of 6 (combat core + training room). The final README arrives in Stage 6.
+**Status:** Stage 4 of 6 (survival waves, enemy AI, pickups, upgrades, high scores). The final README arrives in Stage 6.
 
 ## Run locally
 
@@ -19,6 +19,13 @@ Then open http://localhost:8080 (on a phone, use your computer's LAN address).
 Push the folder to a GitHub repo and enable **Settings > Pages** (branch `main`, root).
 All paths are relative, so it also works from a sub-path like `username.github.io/repo/`.
 
+## How survival works
+
+- Waves of classmates (never your own fighter) walk in from both sides. Only 3 attack at a time; the rest circle.
+- Every 5th wave brings an ELITE classmate (the real boss arrives in Stage 5).
+- After each wave pick 1 of 3 upgrades. Defeated enemies sometimes drop health, speed, damage or shield pickups.
+- When you fall, the Game Over screen shows your stats and the local top 5.
+
 ## Controls
 
 | | Keyboard (P1) |
@@ -27,7 +34,7 @@ All paths are relative, so it also works from a sub-path like `username.github.i
 | Punch / kick (throw for Thrower) | J / K |
 | Special (when the blue bar is full) | L |
 | Block (hold, only protects from the front) | S |
-| Training room | T = change rival mode (Fights back / Passive / Blocking), P / Esc = pause, M = sound, Q = quit (when paused) |
+| Game | P / Esc = pause, M = sound, Q = quit (when paused) |
 
 Touch: stick on the left, buttons on the right. Gamepad also works.
 
@@ -50,5 +57,7 @@ The roster is fixed in `data/roster.json`. Players cannot edit it in the game.
 ## Tuning
 
 Every balance number and sprite setting lives in `js/config.js`.
-The training-room rival (`testArena`) starts in `fight` mode; change `defaultMode`, `rivalHpMul` or `rivalDamageMul` there.
+- Wave strength: `waves.enemyHpMul`, `waves.enemyDamageMul`, `waves.hpScale`, `waves.damageScale`.
+- Difficulty (dodge / block chance, enemy speed and damage): `ai.difficulty`.
+- Drops: `pickups.dropChance`, `pickups.weights`.
 Set `debug.hitboxes` to `true` to see hurtboxes (green) and attack hitboxes (red) in the arena.
