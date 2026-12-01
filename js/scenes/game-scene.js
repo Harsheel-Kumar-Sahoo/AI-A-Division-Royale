@@ -1,7 +1,7 @@
-// game-scene.js - Stage 3: the combat test arena (reached via Play Survival > pick a fighter).
-// Your fighter vs. one training dummy; includes camera shake, hit-pause, slow-mo KO, HUD, a basic
-// pause menu and a defeat screen. Stage 4 turns this into the wave-survival mode.
-// Imports: Scene, CONFIG, utils, Camera, ParticleSystem, ProjectilePool, Player, Dummy, Combat, HUD. Exports: GameScene.
+// game-scene.js - Stage 3: the combat training room (reached via Play Survival > pick a fighter).
+// Your fighter vs. one computer rival (fights back by default); includes camera shake, hit-pause,
+// slow-mo KO, HUD, a basic pause menu and a defeat screen. Stage 4 turns this into the wave-survival mode.
+// Imports: Scene, CONFIG, utils, Camera, ParticleSystem, ProjectilePool, Player, Rival, Combat, HUD. Exports: GameScene.
 
 import { Scene } from '../core/scene-manager.js';
 import { CONFIG } from '../config.js';
@@ -10,15 +10,16 @@ import { Camera } from '../core/camera.js';
 import { ParticleSystem } from '../entities/particle.js';
 import { ProjectilePool } from '../entities/projectile.js';
 import { Player } from '../entities/player.js';
-import { Dummy } from '../entities/enemy.js';
+import { Rival } from '../entities/enemy.js';
 import { Combat } from '../systems/combat.js';
 import { HUD } from '../ui/hud.js';
 
 const PAUSE_ITEMS = ['Resume', 'Sound', 'Quit to Menu'];
 const PAUSE_RECTS = PAUSE_ITEMS.map((_, i) => ({ x: 490, y: 290 + i * 74, w: 300, h: 58 }));
 const OVER_RECTS = [{ x: 380, y: 470, w: 240, h: 60 }, { x: 660, y: 470, w: 240, h: 60 }];
-const DUMMY_BTN = { x: 440, y: 88, w: 400, h: 32 };
-const MODE_LABELS = { passive: 'Passive', block: 'Blocking', fight: 'Fights back' };
+const MODE_BTN = { x: 440, y: 88, w: 400, h: 32 };
+const MODE_LABELS = { fight: 'Fights back', passive: 'Passive', block: 'Blocking' };
+const OVER_INPUT_DELAY = 2.0; // seconds before the defeat buttons react (so button-mashing does not skip the screen)
 
 function drawButton(ctx, r, text, selected) {
   const theme = CONFIG.theme;
@@ -41,11 +42,12 @@ function drawButton(ctx, r, text, selected) {
 export class GameScene extends Scene {
   enter(params) {
     const g = this.game;
+    const T = CONFIG.testArena;
     this.params = params || {};
     const roster = g.roster;
     const pc = roster.find((c) => c.id === this.params.fighterId) || roster[0];
     const others = roster.filter((c) => c.id !== pc.id);
-    const dc = others.length ? pick(others) : pc;
+    const rc = others.length ? pick(others) : pc;
 
     this.camera = new Camera();
     this.particles = new ParticleSystem(CONFIG.pools.particles);
@@ -53,10 +55,10 @@ export class GameScene extends Scene {
     const world = { audio: g.audio, particles: this.particles, camera: this.camera };
 
     this.player = new Player(pc, g.sprites.get(pc), { x: 360, facing: 1, team: 0, group: 'p1', world });
-    this.dummy = new Dummy(dc, g.sprites.get(dc), {
-      x: 920, facing: -1, team: 1, hpMul: CONFIG.testArena.dummyHpMul, world,
+    this.rival = new Rival(rc, g.sprites.get(rc), {
+      x: 920, facing: -1, team: 1, hpMul: T.rivalHpMul, dmgMul: T.rivalDamageMul, world,
     });
-    this.fighters = [this.player, this.dummy];
+    this.fighters = [this.player, this.rival];
     this.combat = new Combat({
       particles: this.particles, projectiles: this.projectiles, camera: this.camera, audio: g.audio,
       onKO: (a, t) => this.onKO(a, t),
@@ -83,7 +85,7 @@ export class GameScene extends Scene {
   // ---------- events ----------
   onKO(att, tgt) {
     const g = this.game;
-    if (tgt === this.dummy) {
+    if (tgt === this.rival) {
       this.kills++;
       this.respawn = CONFIG.testArena.respawnDelay;
       this.slow = 0.5;
@@ -100,18 +102,19 @@ export class GameScene extends Scene {
 
   showBanner(text, dur, color) { this.banner = { text, t: 0, dur, color }; }
 
-  cycleDummy() {
-    const modes = CONFIG.testArena.dummyModes;
-    const next = modes[(modes.indexOf(this.dummy.mode) + 1) % modes.length];
-    this.dummy.setMode(next);
+  cycleMode() {
+    const modes = CONFIG.testArena.modes;
+    const next = modes[(modes.indexOf(this.rival.mode) + 1) % modes.length];
+    this.rival.setMode(next);
     this.game.audio.play('ui');
   }
 
-  respawnDummy() {
-    const d = this.dummy;
+  respawnRival() {
+    const d = this.rival;
     const x = this.player.x < 640 ? 1000 : 280;
     d.reset(x, x > this.player.x ? -1 : 1);
     d.invuln = 1.0;
+    d.thinkT = 1.0;
     this.particles.ring(x, d.y - 6, 120, { color: '#ffffff', life: 0.5, squash: 0.3 });
     this.particles.dust(x, d.y, 8);
   }
@@ -151,7 +154,7 @@ export class GameScene extends Scene {
 
   // ---------- defeat screen ----------
   updateOver() {
-    if (this.overT < 1.6) return;
+    if (this.overT < OVER_INPUT_DELAY) return;
     const input = this.game.input;
     const p = input.pointer;
     const retry = () => this.game.scenes.go('game', this.params);
@@ -174,11 +177,14 @@ export class GameScene extends Scene {
     if (input.menuPressed('mute')) g.audio.toggleSound();
     if (this.paused) { this.updatePause(); return; }
     if (!this.over && input.menuPressed('pause')) { this.openPause(); return; }
-    if (this.over) this.updateOver();
+    if (this.over) {
+      this.overT += dt; // real time, so the defeat screen appears even during hit-pause / slow-mo
+      this.updateOver();
+    }
 
     if (!this.over) {
-      if (input.menuPressed('tool')) this.cycleDummy();
-      if (input.pointer.pressed && pointInRect(input.pointer.x, input.pointer.y, DUMMY_BTN)) this.cycleDummy();
+      if (input.menuPressed('tool')) this.cycleMode();
+      if (input.pointer.pressed && pointInRect(input.pointer.x, input.pointer.y, MODE_BTN)) this.cycleMode();
       this.player.sample(input); // every step, so presses during hit-pause are buffered
     }
     if (this.banner) {
@@ -188,17 +194,17 @@ export class GameScene extends Scene {
 
     const frozen = this.camera.pause > 0;
     this.camera.update(dt);
-    this.hud.update(dt, this.player, this.dummy);
+    this.hud.update(dt, this.player, this.rival);
     if (frozen) return;
 
     let wdt = dt;
     if (this.slow > 0) { this.slow -= dt; wdt = dt * 0.35; }
     if (!this.over) this.time += dt;
 
-    this.dummy.think(wdt, this.player);
-    if (this.dummy.state === 'ko') {
+    this.rival.think(wdt, this.player);
+    if (this.rival.state === 'ko') {
       this.respawn -= wdt;
-      if (this.respawn <= 0) this.respawnDummy();
+      if (this.respawn <= 0) this.respawnRival();
     }
     for (const f of this.fighters) f.update(wdt);
     this.combat.update(wdt, this.fighters);
@@ -293,7 +299,7 @@ export class GameScene extends Scene {
     ctx.save();
     ctx.translate(cam.x, cam.y);
     this.drawArena(ctx);
-    this.dummy.render(ctx);
+    this.rival.render(ctx);
     this.player.render(ctx);
 
     // "you are here" arrow above the player's name tag
@@ -320,8 +326,8 @@ export class GameScene extends Scene {
 
     this.hud.render(ctx, {
       player: this.player,
-      target: this.dummy,
-      label: 'DUMMY: ' + MODE_LABELS[this.dummy.mode].toUpperCase() + '   (T / tap to change)',
+      target: this.rival,
+      label: 'RIVAL: ' + MODE_LABELS[this.rival.mode].toUpperCase() + '   (T / tap to change)',
       kills: this.kills,
       touch: this.game.touch.enabled,
     });
@@ -375,11 +381,14 @@ export class GameScene extends Scene {
     ctx.fillStyle = theme.ink;
     ctx.fillText(this.player.name + ' went down', 640, 268);
     ctx.font = '900 26px ' + theme.font;
-    ctx.fillText('Dummies floored: ' + this.kills, 640, 330);
+    ctx.fillText('Rivals floored: ' + this.kills, 640, 330);
     ctx.fillText('Best combo: ' + this.player.maxCombo, 640, 372);
     ctx.fillText('Time: ' + formatTime(this.time), 640, 414);
+    const ready = this.overT >= OVER_INPUT_DELAY;
+    ctx.globalAlpha = ready ? 1 : 0.55;
     drawButton(ctx, OVER_RECTS[0], 'Retry', this.osel === 0);
     drawButton(ctx, OVER_RECTS[1], 'Menu', this.osel === 1);
+    ctx.globalAlpha = 1;
   }
 
   drawPause(ctx) {
