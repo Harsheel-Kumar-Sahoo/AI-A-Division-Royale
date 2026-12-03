@@ -1,27 +1,30 @@
 // game-scene.js - SURVIVAL mode (Play Survival > pick a fighter): endless waves of classmates with AI,
-// attack tokens, pickups, between-wave upgrades, camera shake / hit-pause, HUD, pause menu, and the hand-off
-// to the Game Over scene (which shows stats and the top-5 scores).
-// Every 5th wave spawns an ELITE classmate for now; Stage 5 replaces it with the real boss.
-// Imports: Scene, CONFIG, utils, Camera, ParticleSystem, ProjectilePool, Player, Enemy, Pickup, Combat,
-//          AttackTokens, WaveManager, HUD. Exports: GameScene.
+// attack tokens, pickups, between-wave upgrades, per-wave backgrounds, and a BOSS every 5th wave (cinematic
+// entrance, big health bar, rage phase, reward on defeat). Also camera shake / hit-pause, HUD, pause menu, and
+// the hand-off to the Game Over scene (stats + top-5 scores).
+// Imports: Scene, CONFIG, utils, Camera, ParticleSystem, ProjectilePool, Player, Enemy, Boss, Pickup, Combat,
+//          AttackTokens, WaveManager, Background, HUD. Exports: GameScene.
 
 import { Scene } from '../core/scene-manager.js';
 import { CONFIG } from '../config.js';
-import { roundRectPath, pointInRect, clamp, easeOutBack, rectsOverlap, chance, rand } from '../utils.js';
+import { roundRectPath, pointInRect, clamp, easeOutBack, rectsOverlap, chance, rand, wrapText } from '../utils.js';
 import { Camera } from '../core/camera.js';
 import { ParticleSystem } from '../entities/particle.js';
 import { ProjectilePool } from '../entities/projectile.js';
 import { Player } from '../entities/player.js';
 import { Enemy } from '../entities/enemy.js';
+import { Boss } from '../entities/boss.js';
 import { Pickup, rollDrop, PICKUP_INFO } from '../entities/pickup.js';
 import { Combat } from '../systems/combat.js';
 import { AttackTokens } from '../systems/ai.js';
 import { WaveManager, applyUpgrade } from '../systems/wave-manager.js';
+import { Background } from '../systems/backgrounds.js';
 import { HUD } from '../ui/hud.js';
 
 const PAUSE_ITEMS = ['Resume', 'Sound', 'Quit to Menu'];
 const PAUSE_RECTS = PAUSE_ITEMS.map((_, i) => ({ x: 490, y: 290 + i * 74, w: 300, h: 58 }));
 const MAX_PICKUPS = 8;
+const TAU = Math.PI * 2;
 
 function drawButton(ctx, r, text, selected) {
   const theme = CONFIG.theme;
@@ -60,13 +63,18 @@ export class GameScene extends Scene {
     this.fighters = [this.player];
     this.pickups = [];
     this.tokens = new AttackTokens(CONFIG.waves.attackTokens);
-    this.aiWorld = { player: this.player, tokens: this.tokens };
+    this.aiWorld = { player: this.player, tokens: this.tokens, combat: null };
     this.combat = new Combat({
       particles: this.particles, projectiles: this.projectiles, camera: this.camera, audio: g.audio,
       onKO: (a, t) => this.onKO(a, t),
       onHit: (a, t) => this.onHit(a, t),
     });
+    this.aiWorld.combat = this.combat; // the boss needs it to land its charge and slam
     this.hud = new HUD();
+
+    this.bg = null;
+    this.bgName = '';
+    this.bgFade = 0;
 
     this.t = 0;          // real time (UI animations)
     this.time = 0;       // play time
@@ -74,8 +82,12 @@ export class GameScene extends Scene {
     this.slow = 0;
     this.banner = null;
     this.warm = [];      // sprite sheets still to be built during the wave banner
-    this.focus = null;   // last enemy the player hit (shown in the HUD)
+    this.focus = null;   // last normal enemy the player hit (shown in the HUD)
     this.focusT = 0;
+    this.boss = null;
+    this.cine = null;    // boss entrance cinematic
+    this.rageShown = false;
+    this.picksLeft = 0;
     this.paused = false;
     this.psel = 0;
     this.over = false;
@@ -83,11 +95,11 @@ export class GameScene extends Scene {
     this.finished = false;
 
     this.waves = new WaveManager({
-      roster, playerId: pc.id, diff: this.diff,
+      roster, playerId: pc.id, diff: this.diff, settings: g.settings,
       onSpawn: (spec) => this.spawnEnemy(spec),
-      onWaveStart: (n, boss, total, cast) => this.onWaveStart(n, boss, total, cast),
+      onWaveStart: (n, boss, total, cast, bossChar) => this.onWaveStart(n, boss, total, cast, bossChar),
       onWaveClear: (n) => this.onWaveClear(n),
-      onUpgrade: (n) => this.game.scenes.push('upgrade', { wave: n }),
+      onUpgrade: (n) => this.onUpgrade(n),
     });
 
     g.touch.setVisible(true);
@@ -109,17 +121,34 @@ export class GameScene extends Scene {
       this.particles.stars(this.player.x, this.player.y - 90, 8, '#ffd93d');
       this.game.audio.play('pickup');
     }
+    this.picksLeft--;
+    if (this.picksLeft > 0) { // boss reward: more than one pick
+      this.game.scenes.push('upgrade', { wave: this.waves.wave, bonus: true });
+      return;
+    }
     this.waves.nextWave();
   }
 
+  // ---------- background ----------
+  setBackground(n) {
+    const list = CONFIG.waves.backgrounds;
+    const per = CONFIG.waves.wavesPerBackground;
+    const name = list[Math.floor((n - 1) / per) % list.length];
+    if (name === this.bgName) return;
+    const first = !this.bgName;
+    this.bg = new Background(name);
+    this.bgName = name;
+    if (!first) this.bgFade = 0.7;
+  }
+
   // ---------- wave events ----------
-  onWaveStart(n, boss, total, cast) {
-    this.warm = cast.slice(); // build their sprite sheets one per step while the banner is up
-    this.bossWave = boss;
+  onWaveStart(n, boss, total, cast, bossChar) {
+    this.warm = (bossChar ? [bossChar, ...cast] : cast).slice(); // build sprite sheets one per step while the banner is up
+    this.setBackground(n);
     this.showBanner(
-      boss ? 'ELITE WAVE ' + n : 'WAVE ' + n,
-      boss ? 'A tough classmate leads the charge!' : total + ' classmates incoming',
-      boss ? 2.2 : CONFIG.waves.bannerTime,
+      boss ? 'BOSS WAVE ' + n : 'WAVE ' + n,
+      boss ? bossChar.name + ' blocks the way!' : total + ' classmates incoming',
+      CONFIG.waves.bannerTime,
       boss ? '#ff6b6b' : '#ffd93d'
     );
     this.game.audio.play(boss ? 'bossIntro' : 'waveStart');
@@ -131,7 +160,14 @@ export class GameScene extends Scene {
     this.game.audio.play('victory');
   }
 
+  onUpgrade(n) {
+    const bossWave = n % CONFIG.waves.bossEvery === 0;
+    this.picksLeft = bossWave ? CONFIG.boss.reward.upgradePicks : 1;
+    this.game.scenes.push('upgrade', { wave: n });
+  }
+
   spawnEnemy(s) {
+    if (s.boss) { this.spawnBoss(s); return; }
     const g = this.game;
     const sheet = g.sprites.get(s.character);
     const x = s.side < 0 ? 70 : 1210;
@@ -139,7 +175,7 @@ export class GameScene extends Scene {
       x, facing: -s.side, team: 1,
       hpMul: s.hpMul, dmgMul: s.dmgMul,
       speedMul: this.diff.speedMul * rand(0.92, 1.08),
-      scale: s.scale, elite: s.elite, diff: this.diff,
+      scale: s.scale, diff: this.diff,
       world: this.world,
     });
     e.invuln = 0.5; // short flicker on arrival
@@ -147,6 +183,27 @@ export class GameScene extends Scene {
     this.rebuild();
     this.particles.ring(x, e.y - 6, 90 * s.scale, { color: '#ffffff', life: 0.45, squash: 0.3 });
     this.particles.dust(x, e.y, 6);
+  }
+
+  spawnBoss(s) {
+    const g = this.game;
+    const sheet = g.sprites.get(s.character);
+    const x = this.player.x < 640 ? 1000 : 280; // lands on the far side from the player
+    const b = new Boss(s.character, sheet, {
+      x, facing: x > this.player.x ? -1 : 1, team: 1,
+      hpMul: s.hpMul, dmgMul: s.dmgMul,
+      speedMul: CONFIG.boss.speedMul * this.diff.speedMul,
+      scale: s.scale, diff: this.diff, world: this.world,
+    });
+    b.y = -340; // drops in from above during the cinematic
+    this.boss = b;
+    this.rageShown = false;
+    this.enemies.push(b);
+    this.rebuild();
+    const phrase = s.character.catchphrase || 'Class is in session!';
+    this.cine = { boss: b, t: 0, landed: false, text: '\u201C' + phrase + '\u201D' };
+    this.banner = null;
+    this.projectiles.clear();
   }
 
   rebuild() { this.fighters = [this.player, ...this.enemies]; }
@@ -157,9 +214,46 @@ export class GameScene extends Scene {
     return n;
   }
 
+  bossFighter() { return this.boss && this.enemies.includes(this.boss) ? this.boss : null; }
+
+  focusFighter() {
+    const f = this.focus;
+    return f && this.focusT > 0 && !f.isBoss && this.enemies.includes(f) ? f : null;
+  }
+
+  // ---------- boss entrance ----------
+  updateCine(dt) {
+    const c = this.cine;
+    const E = CONFIG.boss.entrance;
+    const b = c.boss;
+    const input = this.game.input;
+    c.t += dt;
+
+    if (!c.landed) {
+      const k = clamp(c.t / E.fall, 0, 1);
+      b.y = -340 + (CONFIG.arena.floorY + 340) * k * k;
+      if (k >= 1) {
+        c.landed = true;
+        b.y = CONFIG.arena.floorY;
+        this.camera.shake(22, 0.7);
+        this.particles.ring(b.x, b.y - 6, 360, { color: '#ffffff', life: 0.7, squash: 0.22, width: 14 });
+        this.particles.ring(b.x, b.y - 6, 200, { color: '#ffb347', life: 0.5, squash: 0.22, width: 10 });
+        this.particles.dust(b.x, b.y, 14);
+        this.game.audio.play('special');
+      }
+    }
+
+    const skip = input.menuPressed('confirm') || input.pointer.pressed || input.pressed('p1', 'punch');
+    if (c.t >= E.duration || (c.t >= E.skipAfter && skip)) {
+      this.cine = null;
+      b.y = CONFIG.arena.floorY;
+      b.cd = 1.2;
+    }
+  }
+
   // ---------- combat events ----------
   onHit(att, tgt) {
-    if (att === this.player && tgt !== this.player) {
+    if (att === this.player && tgt !== this.player && !tgt.isBoss) {
       this.focus = tgt;
       this.focusT = 4;
     }
@@ -173,24 +267,35 @@ export class GameScene extends Scene {
       this.slow = 0.9;
       g.touch.setVisible(false);
       g.audio.play('gameOver');
-      this.showBanner('DEFEATED', 1.8, '', '#ff6b6b');
+      this.showBanner('DEFEATED', '', 1.8, '#ff6b6b');
       return;
     }
     this.kills++;
     this.tokens.release(tgt);
+
+    if (tgt.isBoss) {
+      const R = CONFIG.boss.reward;
+      const p = this.player;
+      const heal = Math.round(p.maxHp * R.healFraction);
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      this.slow = 1.3;
+      this.camera.shake(24, 0.8);
+      this.showBanner('BOSS DEFEATED!', tgt.name + ' is out cold!', 2.6, '#ffd93d');
+      this.particles.text(p.x, p.y - 215, '+' + heal + ' HP', { color: '#6ee7a8', size: 32, life: 1.4, vy: -70 });
+      for (let i = 0; i < R.drops; i++) this.addPickup(rollDrop(), tgt.x + (i - (R.drops - 1) / 2) * 56);
+      g.audio.play('victory');
+      return;
+    }
+
     this.dropFor(tgt);
     if (this.aliveCount() === 0 && this.waves.toSpawn === 0) {
       this.slow = 0.5;
-      this.showBanner('K.O.!', 1.0, '', '#ffd93d');
+      this.showBanner('K.O.!', '', 1.0, '#ffd93d');
     }
   }
 
   dropFor(e) {
-    if (e.elite) {
-      for (let i = 0; i < CONFIG.pickups.eliteDrops; i++) this.addPickup(rollDrop(), e.x + (i ? 40 : -40));
-    } else if (chance(CONFIG.pickups.dropChance)) {
-      this.addPickup(rollDrop(), e.x);
-    }
+    if (chance(CONFIG.pickups.dropChance)) this.addPickup(rollDrop(), e.x);
   }
 
   addPickup(type, x) {
@@ -229,9 +334,9 @@ export class GameScene extends Scene {
     this.game.audio.play('pickup');
   }
 
-  showBanner(text, dur, subOrColor, color) {
-    // showBanner(text, dur, sub, color) - sub may be '' for no second line
-    this.banner = { text, sub: dur !== undefined && typeof subOrColor === 'string' ? subOrColor : '', t: 0, dur, color: color || '#ffd93d' };
+  // sub may be '' for no second line
+  showBanner(text, sub, dur, color) {
+    this.banner = { text, sub: sub || '', t: 0, dur, color: color || '#ffd93d' };
   }
 
   // ---------- pause ----------
@@ -295,7 +400,7 @@ export class GameScene extends Scene {
       if (this.overT >= 2.4 || (this.overT >= 1.2 && input.pointer.pressed)) { this.finish(); return; }
     } else {
       if (input.menuPressed('pause')) { this.openPause(); return; }
-      this.player.sample(input); // every step, so presses during hit-pause are buffered
+      if (!this.cine) this.player.sample(input); // every step, so presses during hit-pause are buffered
     }
 
     if (this.banner) {
@@ -303,15 +408,22 @@ export class GameScene extends Scene {
       if (this.banner.t >= this.banner.dur) this.banner = null;
     }
     if (this.focusT > 0) this.focusT -= dt;
+    if (this.bgFade > 0) this.bgFade -= dt;
 
-    const focus = this.focus && this.focusT > 0 && this.enemies.includes(this.focus) ? this.focus : null;
     const frozen = this.camera.pause > 0;
     this.camera.update(dt);
-    this.hud.update(dt, this.player, focus);
+    this.hud.update(dt, this.player, this.focusFighter(), this.bossFighter());
     if (frozen) return;
 
     let wdt = dt;
     if (this.slow > 0) { this.slow -= dt; wdt = dt * 0.35; }
+
+    if (this.cine) { // boss entrance: the world waits
+      this.updateCine(dt);
+      this.particles.update(wdt);
+      return;
+    }
+
     if (!this.over) this.time += dt;
 
     // build the next wave's sprite sheets one at a time while the banner is up
@@ -322,6 +434,13 @@ export class GameScene extends Scene {
     for (const e of this.enemies) e.think(wdt, this.aiWorld);
     for (const f of this.fighters) f.update(wdt);
     this.combat.update(wdt, this.fighters);
+
+    // the boss just enraged
+    const b = this.boss;
+    if (b && b.raged && !this.rageShown && b.state !== 'ko') {
+      this.rageShown = true;
+      this.showBanner('RAGE MODE!', b.name + ' is furious!', 1.8, '#ff3b3b');
+    }
 
     // pickups
     for (const pk of this.pickups) {
@@ -341,6 +460,7 @@ export class GameScene extends Scene {
       const e = this.enemies[i];
       if (e.state === 'ko' && e.koTime > 1.7) {
         this.tokens.release(e);
+        if (e === this.boss) this.boss = null;
         this.enemies.splice(i, 1);
         removed = true;
       }
@@ -349,71 +469,6 @@ export class GameScene extends Scene {
   }
 
   // ---------- drawing ----------
-  drawArena(ctx) {
-    const W = 1280;
-    const floor = CONFIG.arena.floorY;
-    const font = CONFIG.theme.font;
-
-    // wall (drawn past the screen edges so camera shake never shows a gap)
-    let g = ctx.createLinearGradient(0, -40, 0, floor);
-    g.addColorStop(0, '#efe4c4');
-    g.addColorStop(1, '#d9c9a0');
-    ctx.fillStyle = g;
-    ctx.fillRect(-40, -40, W + 80, floor + 40);
-
-    // windows
-    for (const wx of [70, 1010]) {
-      ctx.fillStyle = '#7a4a24';
-      ctx.fillRect(wx - 8, 92, 216, 196);
-      const sky = ctx.createLinearGradient(0, 100, 0, 280);
-      sky.addColorStop(0, '#8fd0ff');
-      sky.addColorStop(1, '#d8f0ff');
-      ctx.fillStyle = sky;
-      ctx.fillRect(wx, 100, 200, 180);
-      ctx.fillStyle = '#7a4a24';
-      ctx.fillRect(wx + 96, 100, 8, 180);
-      ctx.fillRect(wx, 186, 200, 8);
-    }
-
-    // chalkboard
-    roundRectPath(ctx, 380, 84, 520, 214, 10);
-    ctx.fillStyle = '#7a4a24';
-    ctx.fill();
-    roundRectPath(ctx, 392, 96, 496, 190, 6);
-    ctx.fillStyle = '#24493a';
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.font = '900 38px ' + font;
-    ctx.fillText('AI-A DIVISION', 640, 160);
-    ctx.fillText('ROYALE', 640, 206);
-    ctx.font = '700 20px ' + font;
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.fillText('~ wave ' + this.waves.wave + ' ~', 640, 254);
-    ctx.fillStyle = '#e8dcc0';
-    ctx.fillRect(420, 292, 120, 6);
-
-    // skirting + floor
-    ctx.fillStyle = '#8a5a2e';
-    ctx.fillRect(-40, floor - 22, W + 80, 22);
-    g = ctx.createLinearGradient(0, floor, 0, 760);
-    g.addColorStop(0, '#c9a26a');
-    g.addColorStop(1, '#9c7340');
-    ctx.fillStyle = g;
-    ctx.fillRect(-40, floor, W + 80, 760 - floor);
-    ctx.strokeStyle = 'rgba(90,54,26,0.3)';
-    ctx.lineWidth = 2;
-    for (let x = -60; x < W + 80; x += 90) {
-      ctx.beginPath();
-      ctx.moveTo(x, floor);
-      ctx.lineTo(x - 40, 760);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.25)';
-    ctx.fillRect(-40, floor, W + 80, 3);
-  }
-
   drawDebug(ctx) {
     ctx.lineWidth = 2;
     for (const f of this.fighters) {
@@ -428,6 +483,94 @@ export class GameScene extends Scene {
     }
   }
 
+  drawCine(ctx) {
+    const c = this.cine;
+    const E = CONFIG.boss.entrance;
+    const b = c.boss;
+    const theme = CONFIG.theme;
+    const font = theme.font;
+
+    // letterbox bars slide in and out
+    const k = Math.min(clamp(c.t / 0.4, 0, 1), clamp((E.duration - c.t) / 0.35, 0, 1));
+    const bar = 96 * k;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 1280, bar);
+    ctx.fillRect(0, 720 - bar, 1280, bar);
+
+    if (k > 0.9) { // name card in the bottom bar
+      const cy = 720 - 48;
+      ctx.beginPath();
+      ctx.arc(120, cy, 36, 0, TAU);
+      ctx.fillStyle = '#ff4d4d';
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(120, cy, 31, 0, TAU);
+      ctx.clip();
+      ctx.drawImage(b.ch.face, 89, cy - 31, 62, 62);
+      ctx.restore();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 20px ' + font;
+      ctx.fillStyle = '#ff6b6b';
+      ctx.fillText('BOSS', 178, cy - 18);
+      ctx.font = '900 40px ' + font;
+      ctx.fillStyle = theme.yellow;
+      ctx.fillText(b.name.toUpperCase(), 178, cy + 14);
+      if (c.t >= E.skipAfter) {
+        ctx.textAlign = 'right';
+        ctx.font = '700 18px ' + font;
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillText(this.game.touch.enabled ? 'Tap to skip' : 'Enter / click to skip', 1230, cy);
+      }
+    }
+
+    // speech bubble with the typed-out catchphrase
+    const start = E.fall + 0.15;
+    if (c.landed && c.t > start) {
+      const chars = Math.floor((c.t - start) * E.typeSpeed);
+      ctx.font = '900 28px ' + font;
+      const lines = wrapText(ctx, c.text, 440);
+      let widest = 0;
+      for (const l of lines) widest = Math.max(widest, ctx.measureText(l).width);
+      const lh = 34;
+      const bw = Math.min(500, widest + 52);
+      const bh = lines.length * lh + 30;
+      const bx = clamp(b.x, bw / 2 + 20, 1260 - bw / 2);
+      const bottom = b.y - CONFIG.sprite.tagOffset * b.scale - 34;
+      const top = bottom - bh;
+
+      const tailX = clamp(b.x, bx - bw / 2 + 30, bx + bw / 2 - 30);
+      ctx.beginPath();
+      ctx.moveTo(tailX - 14, bottom - 2);
+      ctx.lineTo(tailX + 14, bottom - 2);
+      ctx.lineTo(b.x, bottom + 22);
+      ctx.closePath();
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = theme.ink;
+      ctx.stroke();
+      roundRectPath(ctx, bx - bw / 2, top, bw, bh, 18);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(tailX - 12, bottom - 6, 24, 8); // hides the border between bubble and tail
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = theme.ink;
+      let remaining = chars;
+      for (let i = 0; i < lines.length; i++) {
+        const shown = lines[i].slice(0, Math.max(0, remaining));
+        remaining -= lines[i].length + 1;
+        ctx.fillText(shown, bx - bw / 2 + 26, top + 15 + i * lh + lh / 2);
+      }
+    }
+  }
+
   render(ctx) {
     const cam = this.camera;
     const theme = CONFIG.theme;
@@ -435,7 +578,7 @@ export class GameScene extends Scene {
 
     ctx.save();
     ctx.translate(cam.x, cam.y);
-    this.drawArena(ctx);
+    this.bg.draw(ctx, this.player.x, this.t);
     for (const pk of this.pickups) pk.render(ctx);
     for (const e of this.enemies) e.render(ctx);
     this.player.render(ctx);
@@ -462,18 +605,31 @@ export class GameScene extends Scene {
     if (CONFIG.debug.hitboxes) this.drawDebug(ctx);
     ctx.restore();
 
-    const focus = this.focus && this.focusT > 0 && this.enemies.includes(this.focus) ? this.focus : null;
-    this.hud.render(ctx, {
-      player: this.player,
-      target: focus,
-      wave: this.waves.wave,
-      boss: this.waves.isBossWave,
-      left: this.waves.toSpawn + this.aliveCount(),
-      kills: this.kills,
-      touch: this.game.touch.enabled,
-    });
+    // red screen glow while the boss is enraged
+    const rb = this.bossFighter();
+    if (rb && rb.raged && rb.state !== 'ko') {
+      const a = 0.4 + 0.15 * Math.sin(this.t * 5);
+      const g = ctx.createRadialGradient(640, 360, 280, 640, 360, 780);
+      g.addColorStop(0, 'rgba(255,30,30,0)');
+      g.addColorStop(1, 'rgba(255,30,30,' + a * 0.5 + ')');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 1280, 720);
+    }
 
-    // big banner (WAVE n, WAVE COMPLETE, K.O., DEFEATED)
+    if (!this.cine) {
+      this.hud.render(ctx, {
+        player: this.player,
+        target: this.focusFighter(),
+        bossFighter: this.bossFighter(),
+        wave: this.waves.wave,
+        bossWave: this.waves.isBossWave,
+        left: this.waves.toSpawn + this.aliveCount(),
+        kills: this.kills,
+        touch: this.game.touch.enabled,
+      });
+    }
+
+    // big banner (WAVE n, WAVE COMPLETE, BOSS DEFEATED, K.O., DEFEATED)
     if (this.banner) {
       const b = this.banner;
       const k = easeOutBack(clamp(b.t / 0.3, 0, 1));
@@ -501,6 +657,13 @@ export class GameScene extends Scene {
         ctx.fillText(b.sub, 0, 78);
       }
       ctx.restore();
+    }
+
+    if (this.cine) this.drawCine(ctx);
+
+    if (this.bgFade > 0) { // quick fade-in when the background changes
+      ctx.fillStyle = 'rgba(0,0,0,' + clamp(this.bgFade / 0.7, 0, 1) * 0.85 + ')';
+      ctx.fillRect(0, 0, 1280, 720);
     }
 
     if (this.over) {

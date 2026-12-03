@@ -3,7 +3,7 @@
 A funny, school-themed 2D fighter for the browser. Your classmates' faces become the fighters.
 Vanilla JavaScript (ES modules) + HTML5 Canvas. No frameworks, no build step, no external assets.
 
-**Status:** Stage 4 of 6 (survival waves, enemy AI, pickups, upgrades, high scores). The final README arrives in Stage 6.
+**Status:** Stage 5 of 6 (bosses, class specials, per-wave backgrounds). The final README arrives in Stage 6.
 
 ## Run locally
 
@@ -22,9 +22,26 @@ All paths are relative, so it also works from a sub-path like `username.github.i
 ## How survival works
 
 - Waves of classmates (never your own fighter) walk in from both sides. Only 3 attack at a time; the rest circle.
-- Every 5th wave brings an ELITE classmate (the real boss arrives in Stage 5).
+- The arena changes every 3 waves: classroom, playground, corridor, canteen, rooftop.
 - After each wave pick 1 of 3 upgrades. Defeated enemies sometimes drop health, speed, damage or shield pickups.
+- **Every 5th wave is a BOSS wave.** A classmate drops in at 1.6x size with their catchphrase, then fights with:
+  - **Charge** (red lane on the floor): jump or block it. If the boss hits the wall it stays stunned longer.
+  - **Ground slam** (red circle): jump over it.
+  - **Projectile barrage**: jump the low shots, block the high ones.
+  - The boss has super armor (your hits do not stun it), but enough damage staggers it. Below 40% HP it **enrages**.
+  - Beating it heals you, drops pickups and gives 2 upgrade picks.
 - When you fall, the Game Over screen shows your stats and the local top 5.
+
+## Class specials (fill the blue bar by hitting and getting hit)
+
+| Class | Special |
+|---|---|
+| Bruiser | Detention Slam: ground shockwave with flying debris |
+| Speedster | Hallway Dash: instant dash that hits everything in its path |
+| Thrower | Book Storm: books rain down across a wide area |
+| Prefect | Order In Class!: shockwave that shoves enemies away and shields the Prefect |
+
+Specials ignore blocking, but a jump can clear the ground-level ones.
 
 ## Controls
 
@@ -49,15 +66,24 @@ The roster is fixed in `data/roster.json`. Players cannot edit it in the game.
 
    - `className`: `bruiser`, `speedster`, `thrower` or `prefect`
    - `color`: outfit colour (hex)
+   - `catchphrase`: shown when this classmate becomes a boss
    - Optional crop tuning: `"zoom": 1.4`, `"offsetX": 0`, `"offsetY": -0.3` (offsets from -1 to 1)
    - Optional `"skin": "#f1c27d"` to force the arm colour (otherwise it is sampled from the photo)
    - `"face": null` gives a cartoon placeholder face
 3. 2 to 24 fighters. File names are case-sensitive on GitHub Pages.
 
+## Choosing the boss
+
+By default the boss is a random classmate each time (never the same twice in a row). To always fight one specific
+classmate, save these settings (the Settings screen for this arrives in Stage 6): `bossMode: "specific"` and
+`bossId` set to that fighter's id (the lower-case name, e.g. `"aarav"`).
+
 ## Tuning
 
 Every balance number and sprite setting lives in `js/config.js`.
+- Boss strength: `boss.hpMultiplier`, `boss.damageMul`, `boss.staggerFrac`, `boss.cooldown`, and each pattern under `boss.charge / slam / barrage`.
 - Wave strength: `waves.enemyHpMul`, `waves.enemyDamageMul`, `waves.hpScale`, `waves.damageScale`.
+- Specials: `classes.<class>.special`.
 - Difficulty (dodge / block chance, enemy speed and damage): `ai.difficulty`.
 - Drops: `pickups.dropChance`, `pickups.weights`.
 Set `debug.hitboxes` to `true` to see hurtboxes (green) and attack hitboxes (red) in the arena.

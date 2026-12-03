@@ -1,5 +1,6 @@
-// projectile.js - pooled thrown objects (books, chalk, paper planes) used by the Thrower class (and later
-// ranged enemies and the boss barrage). Movement + drawing live here, hit detection lives in systems/combat.js.
+// projectile.js - pooled thrown objects (books, chalk, paper planes) used by the Thrower class, ranged enemies,
+// the boss barrage and the Book Storm special (falling books). Movement + drawing live here, hit detection lives
+// in systems/combat.js.
 // Imports: CONFIG, utils. Exports: ProjectilePool.
 
 import { CONFIG } from '../config.js';
@@ -49,6 +50,7 @@ export class ProjectilePool {
   clear() { for (const p of this.list) p.active = false; }
 
   update(dt) {
+    const floor = CONFIG.arena.floorY;
     for (const p of this.list) {
       if (!p.active) continue;
       p.t += dt;
@@ -57,6 +59,7 @@ export class ProjectilePool {
       p.rot += p.vr * dt;
       if (p.kind === 'plane') p.y += Math.sin(p.t * 14) * 40 * dt;
       if (p.t > p.life || p.x < -60 || p.x > CONFIG.view.width + 60) p.active = false;
+      if (p.vy > 200 && p.y > floor + 4) p.active = false; // falling books vanish when they reach the floor
     }
   }
 

@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   title: 'AI-A DIVISION ROYALE',
-  version: '0.4.0 (Stage 4)',
+  version: '0.5.0 (Stage 5)',
   storagePrefix: 'schoolBrawl.v1.', // kept so existing settings and scores survive the rename
 
   debug: { hitboxes: false }, // true = draw hurtboxes (green) and attack hitboxes (red) in the arena
@@ -71,28 +71,33 @@ export const CONFIG = {
 
   // attackCooldown doubles as attack speed: swing durations are scaled by attackCooldown / 0.4.
   // defense is a damage multiplier (0.6 = takes 60% damage).
+  // special.type picks the special's behaviour (see systems/combat.js):
+  //   slam  = ground slam around the caster       (radius)
+  //   dash  = instant dash that hits all in path   (dash = distance in px)
+  //   storm = books rain from the sky              (radius = half width, count, hitMul = damage per book / damage)
+  //   order = shockwave + shield for the caster    (radius, shield = seconds)
   classes: {
     bruiser: {
       label: 'Bruiser', desc: 'High HP, slow, hits hard.',
       hp: 160, speed: 220, jump: 880, damage: 14, attackCooldown: 0.45, defense: 1.0, ranged: false,
-      special: { name: 'Detention Slam', damage: 40, radius: 260, shake: 18 },
+      special: { type: 'slam', name: 'Detention Slam', damage: 40, radius: 260, shake: 18 },
     },
     speedster: {
       label: 'Speedster', desc: 'Low HP, very fast, quick combos.',
       hp: 90, speed: 380, jump: 960, damage: 7, attackCooldown: 0.22, defense: 1.0, ranged: false,
-      special: { name: 'Hallway Dash', damage: 28, radius: 300, shake: 14 },
+      special: { type: 'dash', name: 'Hallway Dash', damage: 28, dash: 560, shake: 10 },
     },
     thrower: {
       label: 'Thrower', desc: 'Medium HP, throws books, chalk and paper planes.',
       hp: 120, speed: 270, jump: 900, damage: 9, attackCooldown: 0.4, defense: 1.0, ranged: true,
       projectileDamage: 8, projectileSpeed: 620,
-      special: { name: 'Book Storm', damage: 32, radius: 340, shake: 14 },
+      special: { type: 'storm', name: 'Book Storm', damage: 32, radius: 340, count: 14, hitMul: 0.7, shake: 8 },
     },
     prefect: {
       label: 'Prefect', desc: 'Very high defense and a strong shield block.',
       hp: 200, speed: 240, jump: 880, damage: 10, attackCooldown: 0.4, defense: 0.6, ranged: false,
       blockBonus: 0.15,
-      special: { name: 'Order In Class!', damage: 34, radius: 300, shake: 16 },
+      special: { type: 'order', name: 'Order In Class!', damage: 34, radius: 300, shield: 3, shake: 16 },
     },
   },
 
@@ -138,9 +143,8 @@ export const CONFIG = {
     bossEvery: 5, attackTokens: 3,
     spawnInterval: 0.8, bannerTime: 2.0,
     castSize: 8,                         // each wave draws its enemies from this many different classmates
-    // Stage 4 stand-in for the boss (Stage 5 replaces it with the real boss system)
-    eliteScale: 1.4, eliteHpMul: 5, eliteDamageMul: 1.15, eliteCountMul: 0.6,
-    upgradeChoices: 3, wavesPerBackground: 3,
+    upgradeChoices: 3,
+    wavesPerBackground: 3,               // background changes every N waves, in this order:
     backgrounds: ['classroom', 'playground', 'corridor', 'canteen', 'rooftop'],
     upgrades: {
       hp:      { label: '+HP',             amount: 25 },
@@ -164,17 +168,30 @@ export const CONFIG = {
     },
   },
 
+  // Boss fights (every `waves.bossEvery` waves). Boss HP = class HP * hpMultiplier * wave scaling.
   boss: {
-    sizeScale: 1.6, hpMultiplier: 10, rageThreshold: 0.4, rageSpeedMul: 1.35, rageDamageMul: 1.25,
-    minionsBase: 3, minionsPerBoss: 1,
-    charge:  { windup: 0.7, speed: 760, duration: 0.7, damage: 18 },
-    slam:    { windup: 0.8, radius: 420, damage: 22, shake: 20 },
-    barrage: { count: 7, interval: 0.14, speed: 520, damage: 10 },
-    reward:  { healFraction: 0.5, upgradePicks: 2 },
+    sizeScale: 1.6,
+    hpMultiplier: 3.2,
+    damageMul: 0.85,             // multiplies the boss's melee, charge, slam and barrage damage
+    speedMul: 0.95,
+    rageThreshold: 0.4,          // below this fraction of max HP the boss enrages
+    rageSpeedMul: 1.35,
+    rageDamageMul: 1.25,
+    staggerFrac: 0.14,           // damage worth this fraction of max HP staggers the boss (it has super armor otherwise)
+    staggerTime: 0.9,
+    cooldown: [1.6, 2.8],        // pause between special patterns (divided by rageSpeedMul when enraged)
+    meleeCooldown: [0.9, 1.7],
+    meleeRange: 105,
+    minionsBase: 3, minionsPerBoss: 1, // minions in boss wave k = minionsBase + (k - 1) * minionsPerBoss
+    entrance: { fall: 0.8, duration: 3.6, skipAfter: 1.4, typeSpeed: 32 }, // seconds; typeSpeed = letters per second
+    charge:  { windup: 0.75, speed: 760, duration: 0.7, damage: 18, recover: 0.9 },
+    slam:    { windup: 0.85, radius: 420, reach: 100, damage: 22, shake: 20, recover: 0.7 },
+    barrage: { windup: 0.5, count: 7, rageExtra: 3, interval: 0.15, speed: 520, damage: 10, recover: 0.7 },
+    reward:  { healFraction: 0.5, upgradePicks: 2, drops: 3 },
   },
 
   pickups: {
-    dropChance: 0.25, lifetime: 10, eliteDrops: 2,
+    dropChance: 0.25, lifetime: 10,
     weights: { health: 40, speed: 20, damage: 20, shield: 20 },
     types: {
       health: { heal: 35 },
@@ -222,6 +239,7 @@ export const CONFIG = {
   },
 
   defaults: {
+    // bossMode: 'random' = a random classmate each boss wave; 'specific' = always settings.bossId (a roster id)
     settings: { sound: true, music: true, difficulty: 'normal', bossMode: 'random', bossId: null, lastFighter: null },
   },
 };

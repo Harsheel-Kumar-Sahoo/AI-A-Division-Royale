@@ -1,5 +1,6 @@
 // upgrade-scene.js - overlay shown after each wave: pick 1 of 3 random upgrades (+HP, +damage, +speed,
-// +special charge, heal). Controls: Left/Right + Enter, mouse hover/click, or tap a card.
+// +special charge, heal). After a boss you get a second pick (params.bonus = true).
+// Controls: Left/Right + Enter, mouse hover/click, or tap a card.
 // Closes with scenes.pop({ key }); the game scene applies the upgrade and starts the next wave.
 // Imports: Scene, CONFIG, utils. Exports: UpgradeScene.
 
@@ -114,6 +115,7 @@ export class UpgradeScene extends Scene {
   render(ctx) {
     const theme = CONFIG.theme;
     const font = theme.font;
+    const bonus = !!this.params.bonus;
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(0, 0, 1280, 720);
 
@@ -123,13 +125,13 @@ export class UpgradeScene extends Scene {
     ctx.font = '900 58px ' + font;
     ctx.lineWidth = 12;
     ctx.strokeStyle = INK;
-    const title = 'WAVE ' + (this.params.wave || '') + ' COMPLETE!';
+    const title = bonus ? 'BOSS REWARD!' : 'WAVE ' + (this.params.wave || '') + ' COMPLETE!';
     ctx.strokeText(title, 640, 78);
-    ctx.fillStyle = theme.yellow;
+    ctx.fillStyle = bonus ? '#ff9f43' : theme.yellow;
     ctx.fillText(title, 640, 78);
     ctx.font = '700 28px ' + font;
     ctx.fillStyle = '#fff';
-    ctx.fillText('Choose an upgrade', 640, 136);
+    ctx.fillText(bonus ? 'Pick a bonus upgrade' : 'Choose an upgrade', 640, 136);
 
     for (let i = 0; i < this.keys.length; i++) {
       const key = this.keys[i];

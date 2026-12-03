@@ -1,5 +1,6 @@
 // hud.js - in-game overlay: player + target health/special/stamina bars with a lagging damage trail,
-// face portraits, wave pill, enemies-left / KO counters, buff timers, combo counter, control hints.
+// face portraits, wave pill, enemies-left / KO counters, buff timers, combo counter, the big BOSS health bar
+// (name + photo + rage marker), and control hints.
 // Imports: CONFIG, utils. Exports: HUD.
 
 import { CONFIG } from '../config.js';
@@ -63,13 +64,15 @@ export class HUD {
     this.t = 0;
     this.lagP = 1;
     this.lagT = 1;
+    this.lagB = 1;
     this.lastTarget = null;
+    this.lastBoss = null;
     this.pop = 0;
     this.lastCombo = 0;
   }
 
-  // target may be null (nothing to show on the right side)
-  update(dt, player, target) {
+  // target = recently hit normal enemy (or null), boss = the boss fighter (or null)
+  update(dt, player, target, boss) {
     this.t += dt;
     const lag = (cur, frac) => (frac < cur ? Math.max(frac, cur - dt * 0.45) : frac);
     this.lagP = lag(this.lagP, player.hp / player.maxHp);
@@ -79,6 +82,13 @@ export class HUD {
       else this.lagT = lag(this.lagT, frac);
     } else {
       this.lastTarget = null;
+    }
+    if (boss) {
+      const frac = boss.hp / boss.maxHp;
+      if (boss !== this.lastBoss) { this.lagB = frac; this.lastBoss = boss; }
+      else this.lagB = lag(this.lagB, frac);
+    } else {
+      this.lastBoss = null;
     }
     if (player.combo > this.lastCombo) this.pop = 1;
     this.lastCombo = player.combo;
@@ -106,7 +116,7 @@ export class HUD {
 
     const bw = 370;
     const bx = right ? x : x + 80;
-    label(ctx, f.elite ? f.name + ' (ELITE)' : f.name, right ? bx + bw : bx, y + 9, 20, right ? 'right' : 'left', f.elite ? '#ff9f9f' : '#fff');
+    label(ctx, f.name, right ? bx + bw : bx, y + 9, 20, right ? 'right' : 'left');
 
     // health
     const frac = f.hp / f.maxHp;
@@ -127,6 +137,36 @@ export class HUD {
       const stx = right ? bx + bw - stw : bx;
       bar(ctx, stx, y + 65, stw, 6, f.stamina / C.blockStaminaMax, f.stamina / C.blockStaminaMax, f.blockLock ? '#ff6b6b' : '#6ee7a8', right);
     }
+  }
+
+  bossBar(ctx, b) {
+    const x = 500, y = 36, w = 550, h = 26;
+    const frac = b.hp / b.maxHp;
+    const rage = b.raged;
+    const col = rage ? (Math.floor(this.t * 8) % 2 ? '#ff3b3b' : '#ff7a3b') : '#e0453a';
+
+    label(ctx, 'BOSS \u00B7 ' + b.name.toUpperCase() + (rage ? ' \u00B7 ENRAGED' : ''), x + w / 2, 18, 20, 'center', rage ? '#ff7a7a' : '#ffb3b3');
+    bar(ctx, x, y, w, h, frac, this.lagB, col, false);
+    // tick where the boss enrages
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(x + w * CONFIG.boss.rageThreshold - 1.5, y - 3, 3, h + 6);
+    label(ctx, Math.ceil(b.hp) + ' / ' + b.maxHp, x + w / 2, y + h / 2 + 1, 14, 'center');
+
+    // portrait
+    const fcx = x + w + 52, fcy = y + 4, fr = 32;
+    ctx.beginPath();
+    ctx.arc(fcx, fcy, fr + 5, 0, TAU);
+    ctx.fillStyle = rage ? '#ff3b3b' : '#e0453a';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(fcx, fcy, fr, 0, TAU);
+    ctx.clip();
+    ctx.drawImage(b.ch.face, fcx - fr, fcy - fr, fr * 2, fr * 2);
+    ctx.restore();
   }
 
   buffPills(ctx, p) {
@@ -154,21 +194,22 @@ export class HUD {
     }
   }
 
-  // d: { player, target|null, wave, boss, left, kills, touch }
+  // d: { player, target|null, bossFighter|null, wave, bossWave, left, kills, touch }
   render(ctx, d) {
     const p = d.player;
     this.panel(ctx, p, 20, 14, false, this.lagP);
-    if (d.target) this.panel(ctx, d.target, 1280 - 215 - PANEL_W, 14, true, this.lagT); // right edge kept clear for the pause/fullscreen buttons
+    if (d.bossFighter) this.bossBar(ctx, d.bossFighter);
+    else if (d.target) this.panel(ctx, d.target, 1280 - 215 - PANEL_W, 14, true, this.lagT); // right edge kept clear for the pause/fullscreen buttons
     this.buffPills(ctx, p);
 
     // wave pill + counters
     roundRectPath(ctx, 530, 88, 220, 32, 16);
-    ctx.fillStyle = d.boss ? 'rgba(120,20,20,0.7)' : 'rgba(0,0,0,0.5)';
+    ctx.fillStyle = d.bossWave ? 'rgba(120,20,20,0.7)' : 'rgba(0,0,0,0.5)';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = d.boss ? 'rgba(255,120,120,0.8)' : 'rgba(255,255,255,0.4)';
+    ctx.strokeStyle = d.bossWave ? 'rgba(255,120,120,0.8)' : 'rgba(255,255,255,0.4)';
     ctx.stroke();
-    label(ctx, (d.boss ? 'ELITE WAVE ' : 'WAVE ') + d.wave, 640, 105, 17, 'center', '#fff6c8');
+    label(ctx, (d.bossWave ? 'BOSS WAVE ' : 'WAVE ') + d.wave, 640, 105, 17, 'center', '#fff6c8');
     label(ctx, 'Left: ' + d.left + '   KOs: ' + d.kills, 640, 134, 16, 'center', '#ffd93d');
 
     // combo counter

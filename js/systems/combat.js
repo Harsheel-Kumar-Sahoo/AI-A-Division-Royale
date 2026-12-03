@@ -1,12 +1,14 @@
-// combat.js - hit detection and damage resolution: melee hitboxes, projectiles, area specials, blocking,
-// shield pickup, knockback, hit-stun chains, combos, special meter gain, and all the hit effects (stars,
-// numbers, shake, hit-pause, sound). Fighters are told what happened via enterHurt / enterKO / guardBreak.
+// combat.js - hit detection and damage resolution: melee hitboxes, projectiles, the four class specials (slam,
+// dash, book storm, shield shockwave), blocking, shield pickup, knockback, hit-stun chains, boss super armor,
+// combos, special meter gain, and all the hit effects (stars, numbers, shake, hit-pause, sound).
+// Fighters are told what happened via enterHurt / enterKO / guardBreak (or absorb() for armored bosses).
 // Imports: CONFIG, utils. Exports: Combat.
 
 import { CONFIG } from '../config.js';
-import { rectsOverlap, sign, pick } from '../utils.js';
+import { rectsOverlap, sign, pick, rand, clamp } from '../utils.js';
 
 const C = CONFIG.combat;
+const A = CONFIG.arena;
 const PROJECTILE_KINDS = ['book', 'chalk', 'plane'];
 
 export class Combat {
@@ -109,36 +111,121 @@ export class Combat {
     }
   }
 
-  // Area attack around the caster (Stage 5 gives every class its own look). Ignores blocking.
+  // ---------- class specials ----------
   doSpecial(f, all) {
     const sp = f.cls.special;
     const s = f.scale;
-    const r = sp.radius * s;
-    const ps = this.particles;
-
-    ps.ring(f.x, f.y - 6, r, { color: '#fff7c2', life: 0.5, squash: 0.28, width: 12 });
-    ps.ring(f.x, f.y - 6, r * 0.7, { color: '#ffd93d', life: 0.4, squash: 0.28, width: 8 });
-    ps.dust(f.x, f.y, 10);
-    ps.stars(f.x, f.y - 80 * s, 8, '#ffd93d');
-    ps.text(f.x, f.y - 205 * s, sp.name.toUpperCase() + '!', { color: '#ffd93d', size: 34, life: 1.1, vy: -60 });
+    this.particles.text(f.x, f.y - 205 * s, sp.name.toUpperCase() + '!', { color: '#ffd93d', size: 34, life: 1.1, vy: -60 });
     this.camera.shake(sp.shake, 0.55);
-    this.camera.hitPause(0.1);
     if (this.audio) this.audio.play('special');
 
-    for (const t of all) {
-      if (t.team === f.team || t.state === 'ko') continue;
+    switch (sp.type) {
+      case 'dash': this.specialDash(f, all, sp); break;
+      case 'storm': this.specialStorm(f, sp); break;
+      case 'order': this.specialOrder(f, all, sp); break;
+      default: this.specialSlam(f, all, sp); break;
+    }
+  }
+
+  foes(f, all) {
+    return all.filter((t) => t.team !== f.team && t.state !== 'ko');
+  }
+
+  // Bruiser: Detention Slam - ground shockwave with flying debris
+  specialSlam(f, all, sp) {
+    const s = f.scale;
+    const r = sp.radius * s;
+    const ps = this.particles;
+    ps.ring(f.x, f.y - 6, r, { color: '#fff7c2', life: 0.5, squash: 0.28, width: 12 });
+    ps.ring(f.x, f.y - 6, r * 0.65, { color: '#ffb347', life: 0.4, squash: 0.28, width: 8 });
+    ps.dust(f.x, f.y, 14);
+    ps.stars(f.x, f.y - 60 * s, 8, '#ffb347');
+    for (let i = 0; i < 10; i++) { // chunks of floor flying up
+      ps.emit('star', f.x + rand(-r * 0.6, r * 0.6), f.y - 8, {
+        vx: rand(-120, 120), vy: rand(-620, -320), g: 1400, drag: 0.4,
+        life: rand(0.5, 0.8), size: rand(8, 14), vr: rand(-10, 10), color: '#a9713a',
+      });
+    }
+    this.camera.hitPause(0.1);
+    for (const t of this.foes(f, all)) {
       if (Math.abs(t.x - f.x) > r || Math.abs(t.y - f.y) > C.specialReachY) continue;
       this.applyHit(f, t, { base: sp.damage, kb: 'heavy', kind: 'special', launch: true, sfx: 'kick' });
     }
   }
 
+  // Speedster: Hallway Dash - instant dash that hits everything on the way
+  specialDash(f, all, sp) {
+    const ps = this.particles;
+    const lo = A.boundsLeft + 28;
+    const hi = A.boundsRight - 28;
+    const x0 = f.x;
+    const x1 = clamp(f.x + f.facing * sp.dash, lo, hi);
+    const a = Math.min(x0, x1) - 30;
+    const b = Math.max(x0, x1) + 30;
+
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) { // yellow speed trail
+      const x = x0 + ((x1 - x0) * i) / steps;
+      ps.emit('dust', x, f.y - 70 + rand(-40, 40), {
+        vx: 0, vy: rand(-30, 30), life: 0.45, size: rand(14, 22), grow: -20, color: '#ffe14a',
+      });
+      if (i % 2 === 0) ps.sparks(x, f.y - 60, 2, '#fff7c2');
+    }
+    ps.ring(x0, f.y - 6, 90, { color: '#ffe14a', life: 0.4, squash: 0.28, width: 8 });
+    ps.ring(x1, f.y - 6, 120, { color: '#fff7c2', life: 0.5, squash: 0.28, width: 10 });
+    ps.dust(x1, f.y, 8);
+
+    for (const t of this.foes(f, all)) {
+      if (t.x < a || t.x > b || Math.abs(t.y - f.y) > C.specialReachY) continue;
+      this.applyHit(f, t, { base: sp.damage, kb: 'heavy', kind: 'special', launch: true, sfx: 'kick', dir: f.facing });
+    }
+    f.x = x1;
+    f.vx = 0;
+  }
+
+  // Thrower: Book Storm - books fall from the sky across a wide area (real projectiles)
+  specialStorm(f, sp) {
+    const ps = this.particles;
+    const spread = sp.radius * f.scale;
+    ps.ring(f.x, f.y - 6, spread * 0.5, { color: '#9ad1ff', life: 0.5, squash: 0.28, width: 10 });
+    ps.stars(f.x, f.y - 120 * f.scale, 6, '#9ad1ff');
+    for (let i = 0; i < sp.count; i++) {
+      this.projectiles.spawn({
+        x: f.x - spread + (2 * spread * (i + 0.5)) / sp.count + rand(-14, 14),
+        y: -30 - rand(0, 420), // staggered heights make them land one after another
+        vx: 0, vy: rand(700, 900),
+        owner: f, damage: sp.damage * sp.hitMul,
+        kind: i % 4 === 3 ? 'chalk' : 'book',
+      });
+    }
+  }
+
+  // Prefect: Order In Class! - golden shockwave that shoves everyone away, and shields the Prefect
+  specialOrder(f, all, sp) {
+    const s = f.scale;
+    const r = sp.radius * s;
+    const ps = this.particles;
+    ps.ring(f.x, f.y - 6, r, { color: '#ffe14a', life: 0.55, squash: 0.28, width: 14 });
+    ps.ring(f.x, f.y - 6, r * 0.7, { color: '#fff7c2', life: 0.45, squash: 0.28, width: 9 });
+    ps.ring(f.x, f.y - 90 * s, r * 0.45, { color: '#4aa3ff', life: 0.5, squash: 1, width: 8 });
+    ps.stars(f.x, f.y - 90 * s, 10, '#ffe14a');
+    ps.dust(f.x, f.y, 8);
+    f.buffs.shield = Math.max(f.buffs.shield, sp.shield);
+    this.camera.hitPause(0.08);
+    for (const t of this.foes(f, all)) {
+      if (Math.abs(t.x - f.x) > r || Math.abs(t.y - f.y) > C.specialReachY) continue;
+      this.applyHit(f, t, { base: sp.damage, kb: 'heavy', kind: 'special', launch: true, sfx: 'kick' });
+    }
+  }
+
+  // ---------- damage ----------
   // Resolves one hit. Returns false if it was ignored (target invulnerable), true otherwise (hit or blocked).
-  // info: { base, kb: 'light'|'heavy', kind: 'melee'|'projectile'|'special', sfx, fromX?, launch? }
+  // info: { base, kb: 'light'|'heavy', kind: 'melee'|'projectile'|'special', sfx, fromX?, dir?, launch? }
   applyHit(att, tgt, info) {
     if (tgt.state === 'ko' || tgt.isInvulnerable()) return false;
 
     const srcX = info.fromX !== undefined ? info.fromX : att.x;
-    const dir = sign(tgt.x - srcX) || att.facing;
+    const dir = info.dir !== undefined ? info.dir : (sign(tgt.x - srcX) || att.facing);
     const sc = tgt.scale;
     const px = tgt.x - dir * 14 * sc;
     const py = tgt.y - (info.kind === 'special' ? 70 : 100) * sc;
@@ -201,6 +288,8 @@ export class Combat {
     const killed = tgt.hp <= 0;
     if (killed) {
       tgt.enterKO(dir * Math.max(power, 380), -320);
+    } else if (tgt.armor) {
+      tgt.absorb(dmg, dir, power); // boss super armor: it flinches, and staggers after enough damage
     } else {
       tgt.enterHurt(launch ? C.hitStun * 1.4 : C.hitStun, dir * power, launch ? -300 : heavy ? -140 : 0);
     }
