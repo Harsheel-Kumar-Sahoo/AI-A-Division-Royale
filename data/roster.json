@@ -6,8 +6,14 @@
     { "name": "Ujjwal", "face": "ujj.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
     { "name": "Narendra", "face": "narendra.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
     { "name": "Dhruv", "face": "dhruv.png", "className": "bruiser",   "color": "#9b59b6", "catchphrase": "Almost an avenger" },
+    { "name": "Shubh", "face": "shubh.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
+    { "name": "Agam", "face": "agam.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
+    { "name": "Shubham", "face": "shubham.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
+    { "name": "Mitul", "face": "mitul.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
+    { "name": "Manthan",  "face": "manthan.jpg", "className": "speedster", "color": "#f1c40f", "catchphrase": "Tech savvy" },
     { "name": "Siyaar",  "face": "adarsh.png", "className": "thrower",   "color": "#e67e22", "catchphrase": "Bas extra classes lagwata hai" },
     { "name": "Yash", "face": "yash.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
-    { "name": "Mayank", "face": "mayank.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" }
+    { "name": "Mayank", "face": "mayank.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
+    { "name": "Himanshu", "face": "himanshu.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" }
   ]
 }
