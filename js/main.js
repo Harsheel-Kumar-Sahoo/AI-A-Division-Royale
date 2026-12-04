@@ -1,5 +1,6 @@
 // main.js - entry point: boots all systems, loads the fixed roster (data/roster.json + face photos),
-// creates the shared `game` services object, runs the fixed-timestep (60 Hz) loop with rAF rendering.
+// creates the shared `game` services object, picks the music for the current scene, and runs the
+// fixed-timestep (60 Hz) update loop with requestAnimationFrame rendering.
 // Imports: config, core modules, systems, ui modules, scenes. Exports: nothing.
 
 import { CONFIG } from './config.js';
@@ -15,6 +16,9 @@ import { initRotateOverlay, initFullscreenButton, tryLockLandscape } from './ui/
 import { MenuScene } from './scenes/menu-scene.js';
 import { SelectScene } from './scenes/select-scene.js';
 import { GameScene } from './scenes/game-scene.js';
+import { DuelScene } from './scenes/duel-scene.js';
+import { PauseScene } from './scenes/pause-scene.js';
+import { SettingsScene } from './scenes/settings-scene.js';
 import { UpgradeScene } from './scenes/upgrade-scene.js';
 import { GameOverScene } from './scenes/gameover-scene.js';
 
@@ -35,6 +39,23 @@ function lockGestures() {
     if (now - lastEnd < 300 && !allowed(e.target)) e.preventDefault(); // stop double-tap zoom
     lastEnd = now;
   }, { passive: false });
+}
+
+const MENU_SCENES = new Set(['menu', 'select', 'settings', 'gameover']);
+
+// Which music track the current scene wants: a name, null (silence) or undefined (keep whatever plays).
+function musicFor(game) {
+  const s = game.scenes.current;
+  if (!s) return undefined;
+  if (s.name === 'pause' || s.name === 'upgrade') return undefined;
+  if (MENU_SCENES.has(s.name)) return 'menu';
+  if (s.name === 'duel') return 'battle';
+  if (s.name === 'game') {
+    if (s.cine) return null; // boss entrance cinematic: quiet
+    const b = s.bossFighter ? s.bossFighter() : null;
+    return b && b.state !== 'ko' ? 'boss' : 'battle';
+  }
+  return undefined;
 }
 
 async function boot() {
@@ -79,6 +100,9 @@ async function boot() {
   game.scenes.register('menu', MenuScene);
   game.scenes.register('select', SelectScene);
   game.scenes.register('game', GameScene);
+  game.scenes.register('duel', DuelScene);
+  game.scenes.register('pause', PauseScene);
+  game.scenes.register('settings', SettingsScene);
   game.scenes.register('upgrade', UpgradeScene);
   game.scenes.register('gameover', GameOverScene);
   game.scenes.go('menu');
@@ -108,6 +132,8 @@ async function boot() {
       steps++;
     }
     if (steps === MAX_STEPS) acc = 0; // too far behind: drop the backlog instead of spiralling
+
+    audio.setTrack(musicFor(game));
 
     game.alpha = acc / STEP;
     renderer.begin();

@@ -1,7 +1,8 @@
 // select-scene.js - character select (canvas-drawn): grid of every fighter in the roster + a big
 // animated preview with class stats and catchphrase. Modes: 'survival' (pick a fighter and play),
+// 'duel' (Player 1 picks, then Player 2 or the opponent; a pill switches P2 between Human and Computer),
 // 'gallery' (just look at everyone; Enter cycles the preview animation).
-// Controls: arrows/WASD move, Enter/Space/J choose, Esc/K back, mouse (hover+click) or touch (tap, tap again).
+// Controls: arrows/WASD move, Enter/Space/J choose, Esc back, T = Human/Computer (duel), mouse or touch (tap, tap again).
 // Imports: Scene, CONFIG, utils, SpriteAnimator, drawCharacter. Exports: SelectScene.
 
 import { Scene } from '../core/scene-manager.js';
@@ -15,6 +16,7 @@ const GRID_X = 40, GRID_Y = 98, CARD_W = 172, CARD_H = 82, GAP = 10;
 const PX = 770, PY = 66, PW = 470, PH = 624;
 const BACK = { x: 40, y: 26, w: 120, h: 44 };
 const BTN = { x: PX + PW / 2 - 130, y: PY + 562, w: 260, h: 48 };
+const TOG = { x: 820, y: 20, w: 360, h: 40 };
 
 // What the preview shows, in order: [animation, seconds]
 const SEQ = [
@@ -56,11 +58,17 @@ function fitFont(ctx, text, maxW, size, minSize, weight, font) {
 export class SelectScene extends Scene {
   enter(params) {
     const p = params || {};
-    this.mode = p.mode === 'gallery' ? 'gallery' : 'survival';
+    const g = this.game;
+    this.mode = p.mode === 'gallery' ? 'gallery' : p.mode === 'duel' ? 'duel' : 'survival';
     this.t = 0;
     this.toast = null;
+    this.step = 0;   // duel: 0 = Player 1 is choosing, 1 = Player 2 / opponent is choosing
+    this.p1 = -1;    // duel: roster index of Player 1's fighter
 
-    const roster = this.game.roster;
+    const cpuSetting = g.settings.duelCpu;
+    this.cpu = cpuSetting === null || cpuSetting === undefined ? !!g.touch.enabled : !!cpuSetting;
+
+    const roster = g.roster;
     this.rects = roster.map((_, i) => ({
       x: GRID_X + (i % COLS) * (CARD_W + GAP),
       y: GRID_Y + Math.floor(i / COLS) * (CARD_H + GAP),
@@ -69,12 +77,12 @@ export class SelectScene extends Scene {
     }));
     this.pop = roster.map(() => 0);
 
-    const last = roster.findIndex((c) => c.id === this.game.settings.lastFighter);
+    const last = roster.findIndex((c) => c.id === g.settings.lastFighter);
     this.sel = last >= 0 ? last : 0;
 
     this.an = new SpriteAnimator();
     this.resetPreview();
-    this.game.touch.setVisible(false);
+    g.touch.setVisible(false);
   }
 
   resetPreview() {
@@ -96,16 +104,50 @@ export class SelectScene extends Scene {
     this.resetPreview();
   }
 
-  choose() {
-    const ch = this.game.roster[this.sel];
-    if (this.mode === 'gallery') { this.nextAnim(); return; }
-    this.game.settings.lastFighter = ch.id;
+  toggleCpu() {
+    this.cpu = !this.cpu;
+    this.game.settings.duelCpu = this.cpu;
     this.game.storage.saveSettings(this.game.settings);
-    if (this.game.scenes.has('game')) {
-      this.game.scenes.go('game', { mode: this.mode, fighterId: ch.id });
+    this.game.audio.play('ui');
+  }
+
+  goBack() {
+    if (this.mode === 'duel' && this.step === 1) {
+      this.step = 0;
+      this.select(this.p1);
+      this.game.audio.play('ui');
     } else {
-      this.toast = { text: ch.name + ' is ready! Combat arrives in Stage 3.', t: 2.4 };
+      this.game.scenes.go('menu');
     }
+  }
+
+  choose() {
+    const g = this.game;
+    const ch = g.roster[this.sel];
+    if (this.mode === 'gallery') { this.nextAnim(); return; }
+
+    if (this.mode === 'duel') {
+      if (this.step === 0) {
+        this.p1 = this.sel;
+        g.settings.lastFighter = ch.id;
+        g.storage.saveSettings(g.settings);
+        this.step = 1;
+        this.select((this.sel + 1) % g.roster.length);
+        g.audio.play('ui');
+        return;
+      }
+      if (this.sel === this.p1) {
+        this.toast = { text: 'Pick a different fighter!', t: 1.8 };
+        g.audio.play('deny');
+        return;
+      }
+      g.scenes.go('duel', { p1: g.roster[this.p1].id, p2: ch.id, cpu: this.cpu });
+      return;
+    }
+
+    g.settings.lastFighter = ch.id;
+    g.storage.saveSettings(g.settings);
+    g.scenes.go('game', { mode: this.mode, fighterId: ch.id });
   }
 
   hit(px, py) {
@@ -140,8 +182,9 @@ export class SelectScene extends Scene {
     }
     this.select(s);
 
+    if (this.mode === 'duel' && input.menuPressed('tool')) this.toggleCpu();
     if (input.menuPressed('confirm')) this.choose();
-    if (input.menuPressed('back')) { this.game.scenes.go('menu'); return; }
+    if (input.menuPressed('back')) { this.goBack(); return; }
 
     // pointer
     if (p.moved && p.type === 'mouse') {
@@ -149,7 +192,8 @@ export class SelectScene extends Scene {
       if (h >= 0) this.select(h);
     }
     if (p.pressed) {
-      if (pointInRect(p.x, p.y, BACK)) { this.game.scenes.go('menu'); return; }
+      if (pointInRect(p.x, p.y, BACK)) { this.goBack(); return; }
+      if (this.mode === 'duel' && pointInRect(p.x, p.y, TOG)) { this.toggleCpu(); return; }
       if (pointInRect(p.x, p.y, BTN)) { this.choose(); return; }
       const h = this.hit(p.x, p.y);
       if (h >= 0) {
@@ -157,6 +201,18 @@ export class SelectScene extends Scene {
         else this.select(h);
       }
     }
+  }
+
+  titleText() {
+    if (this.mode === 'gallery') return 'MEET THE FIGHTERS';
+    if (this.mode === 'duel') return this.step === 0 ? 'PLAYER 1: CHOOSE' : this.cpu ? 'CHOOSE YOUR OPPONENT' : 'PLAYER 2: CHOOSE';
+    return 'CHOOSE YOUR FIGHTER';
+  }
+
+  buttonText() {
+    if (this.mode === 'gallery') return 'NEXT MOVE \u25B6';
+    if (this.mode === 'duel' && this.step === 0) return 'P1 READY';
+    return 'FIGHT!';
   }
 
   render(ctx) {
@@ -190,7 +246,7 @@ export class SelectScene extends Scene {
     ctx.lineJoin = 'round';
     ctx.lineWidth = 8;
     ctx.strokeStyle = theme.ink;
-    const title = this.mode === 'gallery' ? 'MEET THE FIGHTERS' : 'CHOOSE YOUR FIGHTER';
+    const title = this.titleText();
     ctx.strokeText(title, 470, 62);
     ctx.fillStyle = theme.yellow;
     ctx.fillText(title, 470, 62);
@@ -205,6 +261,19 @@ export class SelectScene extends Scene {
     ctx.font = '900 22px ' + font;
     ctx.fillStyle = theme.ink;
     ctx.fillText('\u2039 Back', BACK.x + BACK.w / 2, BACK.y + BACK.h / 2 + 1);
+
+    // duel: Human / Computer switch for Player 2
+    if (this.mode === 'duel') {
+      roundRectPath(ctx, TOG.x, TOG.y, TOG.w, TOG.h, 20);
+      ctx.fillStyle = this.cpu ? '#ffb347' : '#6ee7a8';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = theme.ink;
+      ctx.stroke();
+      ctx.font = '900 20px ' + font;
+      ctx.fillStyle = theme.ink;
+      ctx.fillText('Player 2: ' + (this.cpu ? 'COMPUTER' : 'HUMAN') + '  (tap / T)', TOG.x + TOG.w / 2, TOG.y + TOG.h / 2 + 1);
+    }
 
     // fighter cards
     for (let i = 0; i < roster.length; i++) {
@@ -252,6 +321,17 @@ export class SelectScene extends Scene {
       ctx.font = '700 14px ' + font;
       ctx.fillStyle = '#6b4a2b';
       ctx.fillText(CONFIG.classes[ch.className].label, fx + fr + 12, 13);
+
+      // duel: Player 1's pick is taken
+      if (this.mode === 'duel' && this.step === 1 && i === this.p1) {
+        roundRectPath(ctx, -r.w / 2, -r.h / 2, r.w, r.h, 14);
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fill();
+        ctx.font = '900 30px ' + font;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = theme.yellow;
+        ctx.fillText('P1', 0, 2);
+      }
       ctx.restore();
     }
 
@@ -355,7 +435,7 @@ export class SelectScene extends Scene {
     ctx.stroke();
     ctx.font = '900 28px ' + font;
     ctx.fillStyle = theme.ink;
-    ctx.fillText(this.mode === 'gallery' ? 'NEXT MOVE \u25B6' : 'FIGHT!', BTN.x + BTN.w / 2, BTN.y + BTN.h / 2 + 1);
+    ctx.fillText(this.buttonText(), BTN.x + BTN.w / 2, BTN.y + BTN.h / 2 + 1);
 
     // footer hint
     ctx.font = '700 16px ' + font;
@@ -363,7 +443,7 @@ export class SelectScene extends Scene {
     ctx.fillStyle = 'rgba(247,241,220,0.7)';
     const hint = this.game.touch.enabled
       ? 'Tap a fighter, tap again to choose'
-      : 'Arrows / WASD browse \u00B7 Enter choose \u00B7 Esc back';
+      : 'Arrows / WASD browse \u00B7 Enter choose \u00B7 Esc back' + (this.mode === 'duel' ? ' \u00B7 T human / computer' : '');
     ctx.fillText(hint, 44, 672);
 
     // toast

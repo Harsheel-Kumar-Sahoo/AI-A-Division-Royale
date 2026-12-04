@@ -1,9 +1,8 @@
 # AI-A Division Royale
 
 A funny, school-themed 2D fighter for the browser. Your classmates' faces become the fighters.
-Vanilla JavaScript (ES modules) + HTML5 Canvas. No frameworks, no build step, no external assets.
-
-**Status:** Stage 5 of 6 (bosses, class specials, per-wave backgrounds). The final README arrives in Stage 6.
+Vanilla JavaScript (ES modules) + HTML5 Canvas. No frameworks, no build step, no external assets,
+no network requests. Runs from any static host (GitHub Pages) or a local static server.
 
 ## Run locally
 
@@ -14,25 +13,42 @@ ES modules need a web server (opening `index.html` directly will not work):
 
 Then open http://localhost:8080 (on a phone, use your computer's LAN address).
 
-## Deploy
+## Deploy (GitHub Pages)
 
 Push the folder to a GitHub repo and enable **Settings > Pages** (branch `main`, root).
 All paths are relative, so it also works from a sub-path like `username.github.io/repo/`.
+After an update, hard-refresh (Ctrl+Shift+R) so the browser drops cached scripts.
 
-## How survival works
+## Game modes
 
-- Waves of classmates (never your own fighter) walk in from both sides. Only 3 attack at a time; the rest circle.
-- The arena changes every 3 waves: classroom, playground, corridor, canteen, rooftop.
-- After each wave pick 1 of 3 upgrades. Defeated enemies sometimes drop health, speed, damage or shield pickups.
-- **Every 5th wave is a BOSS wave.** A classmate drops in at 1.6x size with their catchphrase, then fights with:
-  - **Charge** (red lane on the floor): jump or block it. If the boss hits the wall it stays stunned longer.
-  - **Ground slam** (red circle): jump over it.
-  - **Projectile barrage**: jump the low shots, block the high ones.
-  - The boss has super armor (your hits do not stun it), but enough damage staggers it. Below 40% HP it **enrages**.
-  - Beating it heals you, drops pickups and gives 2 upgrade picks.
-- When you fall, the Game Over screen shows your stats and the local top 5.
+- **Play Survival:** endless waves of classmates. Only 3 attack at a time. After each wave pick 1 of 3 upgrades.
+  The arena changes every 3 waves. **Every 5th wave is a BOSS** (random classmate, or the one chosen in Settings):
+  charge (jump or block the red lane), ground slam (jump the red circle) and a projectile barrage (jump the low shots,
+  block the high ones), with super armor, staggers, and a rage phase below 40% HP.
+- **Play Duel:** local 2-player, best of 3 rounds, 60 s per round, a different arena each round. Player 1 chooses,
+  then Player 2 (or the opponent). On the select screen switch **Player 2 between Human and Computer**
+  (the Computer is the default on touch devices). Draws give both a point; a tied match goes to sudden death.
+- **Meet the Fighters:** browse the roster and watch every animation.
+- **Settings:** sound, music, difficulty (Easy / Normal / Hard), boss picker (random or one specific classmate),
+  clear high scores.
 
-## Class specials (fill the blue bar by hitting and getting hit)
+## Controls
+
+| | Player 1 | Player 2 (Duel) |
+|---|---|---|
+| Move | A / D | Left / Right |
+| Jump | W | Up |
+| Punch | J | 1 |
+| Kick (throw for Thrower) | K | 2 |
+| Special (blue bar full) | L | 3 |
+| Block (hold, protects from the front) | S | Down |
+
+- Pause: **P** or **Esc**. Sound: **M**. Quit (when paused): **Q**.
+- **Touch:** stick on the left, buttons on the right (Player 1 only; play Duel against the Computer on a phone).
+- **Gamepad:** pad 1 drives Player 1, pad 2 drives Player 2. Stick / D-pad move, A jump, X punch, Y kick, B special,
+  bumpers block, Start pause. Menus work with the pad too. Pads that support it rumble when you get hit.
+
+## Class specials
 
 | Class | Special |
 |---|---|
@@ -42,18 +58,6 @@ All paths are relative, so it also works from a sub-path like `username.github.i
 | Prefect | Order In Class!: shockwave that shoves enemies away and shields the Prefect |
 
 Specials ignore blocking, but a jump can clear the ground-level ones.
-
-## Controls
-
-| | Keyboard (P1) |
-|---|---|
-| Move / jump | A / D, W |
-| Punch / kick (throw for Thrower) | J / K |
-| Special (when the blue bar is full) | L |
-| Block (hold, only protects from the front) | S |
-| Game | P / Esc = pause, M = sound, Q = quit (when paused) |
-
-Touch: stick on the left, buttons on the right. Gamepad also works.
 
 ## Adding fighters (done by the game owner only)
 
@@ -72,18 +76,35 @@ The roster is fixed in `data/roster.json`. Players cannot edit it in the game.
    - `"face": null` gives a cartoon placeholder face
 3. 2 to 24 fighters. File names are case-sensitive on GitHub Pages.
 
-## Choosing the boss
-
-By default the boss is a random classmate each time (never the same twice in a row). To always fight one specific
-classmate, save these settings (the Settings screen for this arrives in Stage 6): `bossMode: "specific"` and
-`bossId` set to that fighter's id (the lower-case name, e.g. `"aarav"`).
-
 ## Tuning
 
-Every balance number and sprite setting lives in `js/config.js`.
-- Boss strength: `boss.hpMultiplier`, `boss.damageMul`, `boss.staggerFrac`, `boss.cooldown`, and each pattern under `boss.charge / slam / barrage`.
-- Wave strength: `waves.enemyHpMul`, `waves.enemyDamageMul`, `waves.hpScale`, `waves.damageScale`.
-- Specials: `classes.<class>.special`.
+Every balance number and sprite setting lives in `js/config.js`:
+
+- Classes: `classes.<class>` (HP, speed, damage, defense, special).
+- Waves: `waves.enemyHpMul`, `waves.enemyDamageMul`, `waves.hpScale`, `waves.damageScale`.
+- Bosses: `boss.hpMultiplier`, `boss.damageMul`, `boss.staggerFrac`, `boss.cooldown`, and each pattern.
 - Difficulty (dodge / block chance, enemy speed and damage): `ai.difficulty`.
+- Duel: `duel.rounds`, `duel.roundTime`.
+- Volumes: `audio.master`, `audio.sfx`, `audio.music`.
 - Drops: `pickups.dropChance`, `pickups.weights`.
-Set `debug.hitboxes` to `true` to see hurtboxes (green) and attack hitboxes (red) in the arena.
+- Set `debug.hitboxes` to `true` to see hurtboxes (green) and attack hitboxes (red).
+
+## Troubleshooting
+
+- **Blank page / "run from a web server":** use a local server, not a double-click on `index.html`.
+- **A face does not show:** check the file name and capitalisation in `data/roster.json`; the browser console says which file failed.
+- **No sound:** browsers only allow audio after the first tap or key press. Check Sound and Music in Settings.
+- **Stuttering on a phone:** lower `sprite.sheetScale` or `pools.particles` in `js/config.js`.
+
+## Project structure
+
+    index.html          page shell (canvas, touch layer, rotate overlay)
+    css/                layout, screens, touch controls
+    data/               roster.json + faces/
+    js/main.js          boot, game loop, music picker
+    js/config.js        every balance number
+    js/core/            input, audio (sfx + chiptune), camera, renderer, roster, scene manager, storage
+    js/entities/        fighter, player, enemy, boss, projectile, pickup, particle
+    js/systems/         combat, ai, waves, backgrounds, sprite factory / animator / drawing
+    js/scenes/          menu, select, game (survival), duel, pause, settings, upgrade, game over
+    js/ui/              hud, touch controls, rotate overlay, icons

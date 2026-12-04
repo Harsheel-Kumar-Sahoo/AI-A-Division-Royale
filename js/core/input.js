@@ -1,5 +1,6 @@
 // input.js - turns keyboard, touch and gamepad into unified action states so scenes never read raw events.
 // Groups: 'p1', 'p2' (player actions) and 'menu' (navigation + a few utility keys). Also exposes a logical-coordinate pointer.
+// Gamepad 1 drives p1, gamepad 2 drives p2; any pad drives the menu. rumble(group, ms, strong, weak) vibrates a pad.
 // Imports: nothing. Exports: Input.
 //
 // Usage (once per fixed step, main.js calls input.update() first):
@@ -43,6 +44,8 @@ export class Input {
     }
     this.axis = { p1: 0, p2: 0 };
     this.touch = null;
+    this.padCount = 0;
+    this._padObjs = null;
 
     this.pointer = { x: -1, y: -1, down: false, pressed: false, released: false, moved: false, type: 'mouse' };
     this._pDown = false;
@@ -72,6 +75,18 @@ export class Input {
   onFirstInteraction(fn) {
     if (this._firstDone) fn();
     else this._firstCbs.push(fn);
+  }
+
+  // Vibrates the gamepad that drives `group` ('p1' or 'p2'). Silently does nothing when unsupported.
+  rumble(group, ms = 120, strong = 0.5, weak = 0.5) {
+    const pad = this._padObjs && this._padObjs[group];
+    if (!pad) return;
+    const act = pad.vibrationActuator;
+    if (!act || !act.playEffect) return;
+    try {
+      const r = act.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak });
+      if (r && r.catch) r.catch(() => {});
+    } catch (_) { /* ignore */ }
   }
 
   // ---------- events ----------
@@ -142,11 +157,15 @@ export class Input {
   // ---------- gamepad ----------
   _readPads() {
     const out = { p1: null, p2: null, menu: null };
+    this._padObjs = null;
+    this.padCount = 0;
     if (!navigator.getGamepads) return out;
     const list = navigator.getGamepads();
     const pads = [];
     for (let i = 0; i < list.length; i++) if (list[i] && list[i].connected) pads.push(list[i]);
+    this.padCount = pads.length;
     if (!pads.length) return out;
+    this._padObjs = { p1: pads[0], p2: pads[1] || null };
 
     const map = this.cfg.gamepad;
     const dz = map.deadzone;

@@ -1,13 +1,13 @@
 // game-scene.js - SURVIVAL mode (Play Survival > pick a fighter): endless waves of classmates with AI,
 // attack tokens, pickups, between-wave upgrades, per-wave backgrounds, and a BOSS every 5th wave (cinematic
-// entrance, big health bar, rage phase, reward on defeat). Also camera shake / hit-pause, HUD, pause menu, and
-// the hand-off to the Game Over scene (stats + top-5 scores).
+// entrance, big health bar, rage phase, reward on defeat). Also camera shake / hit-pause, HUD, gamepad rumble,
+// the shared pause overlay, and the hand-off to the Game Over scene (stats + top-5 scores).
 // Imports: Scene, CONFIG, utils, Camera, ParticleSystem, ProjectilePool, Player, Enemy, Boss, Pickup, Combat,
 //          AttackTokens, WaveManager, Background, HUD. Exports: GameScene.
 
 import { Scene } from '../core/scene-manager.js';
 import { CONFIG } from '../config.js';
-import { roundRectPath, pointInRect, clamp, easeOutBack, rectsOverlap, chance, rand, wrapText } from '../utils.js';
+import { roundRectPath, clamp, easeOutBack, rectsOverlap, chance, rand, wrapText } from '../utils.js';
 import { Camera } from '../core/camera.js';
 import { ParticleSystem } from '../entities/particle.js';
 import { ProjectilePool } from '../entities/projectile.js';
@@ -21,28 +21,8 @@ import { WaveManager, applyUpgrade } from '../systems/wave-manager.js';
 import { Background } from '../systems/backgrounds.js';
 import { HUD } from '../ui/hud.js';
 
-const PAUSE_ITEMS = ['Resume', 'Sound', 'Quit to Menu'];
-const PAUSE_RECTS = PAUSE_ITEMS.map((_, i) => ({ x: 490, y: 290 + i * 74, w: 300, h: 58 }));
 const MAX_PICKUPS = 8;
 const TAU = Math.PI * 2;
-
-function drawButton(ctx, r, text, selected) {
-  const theme = CONFIG.theme;
-  roundRectPath(ctx, r.x + 3, r.y + 5, r.w, r.h, 14);
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fill();
-  roundRectPath(ctx, r.x, r.y, r.w, r.h, 14);
-  ctx.fillStyle = selected ? theme.yellow : theme.paper;
-  ctx.fill();
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = theme.ink;
-  ctx.stroke();
-  ctx.font = '900 28px ' + theme.font;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = theme.ink;
-  ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 1);
-}
 
 export class GameScene extends Scene {
   enter(params) {
@@ -67,7 +47,7 @@ export class GameScene extends Scene {
     this.combat = new Combat({
       particles: this.particles, projectiles: this.projectiles, camera: this.camera, audio: g.audio,
       onKO: (a, t) => this.onKO(a, t),
-      onHit: (a, t) => this.onHit(a, t),
+      onHit: (a, t, dmg) => this.onHit(a, t, dmg),
     });
     this.aiWorld.combat = this.combat; // the boss needs it to land its charge and slam
     this.hud = new HUD();
@@ -88,8 +68,6 @@ export class GameScene extends Scene {
     this.cine = null;    // boss entrance cinematic
     this.rageShown = false;
     this.picksLeft = 0;
-    this.paused = false;
-    this.psel = 0;
     this.over = false;
     this.overT = 0;
     this.finished = false;
@@ -108,13 +86,14 @@ export class GameScene extends Scene {
 
   exit() { this.game.touch.setVisible(false); }
 
-  // The upgrade scene was pushed on top of this one
+  // An overlay (upgrade or pause) was pushed on top of this scene
   pause() { this.game.touch.setVisible(false); }
 
-  // The upgrade scene was closed: result = { key }
+  // The overlay was closed: { pause: true, action } from the pause scene, or { key } from the upgrade scene
   resume(result) {
     if (this.over) return;
     this.game.touch.setVisible(true);
+    if (result && result.pause) return; // back from the pause menu: just carry on
     if (result && result.key) {
       const msg = applyUpgrade(this.player, result.key);
       this.particles.text(this.player.x, this.player.y - 215, msg, { color: '#ffd93d', size: 32, life: 1.4, vy: -70 });
@@ -252,11 +231,12 @@ export class GameScene extends Scene {
   }
 
   // ---------- combat events ----------
-  onHit(att, tgt) {
+  onHit(att, tgt, dmg) {
     if (att === this.player && tgt !== this.player && !tgt.isBoss) {
       this.focus = tgt;
       this.focusT = 4;
     }
+    if (tgt === this.player) this.game.input.rumble('p1', 110, Math.min(1, 0.3 + dmg / 40), 0.4);
   }
 
   onKO(att, tgt) {
@@ -267,6 +247,7 @@ export class GameScene extends Scene {
       this.slow = 0.9;
       g.touch.setVisible(false);
       g.audio.play('gameOver');
+      g.input.rumble('p1', 450, 1, 0.8);
       this.showBanner('DEFEATED', '', 1.8, '#ff6b6b');
       return;
     }
@@ -341,35 +322,9 @@ export class GameScene extends Scene {
 
   // ---------- pause ----------
   openPause() {
-    this.paused = true;
-    this.psel = 0;
-    this.game.touch.setVisible(false); // the touch layer would swallow taps meant for the menu buttons
-  }
-
-  closePause() {
-    this.paused = false;
-    this.game.touch.setVisible(true);
-  }
-
-  pauseAction(i) {
-    this.game.audio.play('ui');
-    if (i === 0) this.closePause();
-    else if (i === 1) this.game.audio.toggleSound();
-    else this.game.scenes.go('menu');
-  }
-
-  updatePause() {
-    const input = this.game.input;
-    const p = input.pointer;
-    if (input.menuPressed('pause')) { this.closePause(); return; }
-    if (input.menuPressed('quit')) { this.game.scenes.go('menu'); return; }
-    if (input.menuPressed('up')) this.psel = (this.psel + PAUSE_ITEMS.length - 1) % PAUSE_ITEMS.length;
-    if (input.menuPressed('down')) this.psel = (this.psel + 1) % PAUSE_ITEMS.length;
-    if (input.menuPressed('confirm')) { this.pauseAction(this.psel); return; }
-    for (let i = 0; i < PAUSE_RECTS.length; i++) {
-      if (p.moved && p.type === 'mouse' && pointInRect(p.x, p.y, PAUSE_RECTS[i])) this.psel = i;
-      if (p.pressed && pointInRect(p.x, p.y, PAUSE_RECTS[i])) { this.psel = i; this.pauseAction(i); return; }
-    }
+    this.game.scenes.push('pause', {
+      restart: { scene: 'game', params: this.params, label: 'Restart Run' },
+    });
   }
 
   // ---------- end of run ----------
@@ -393,7 +348,6 @@ export class GameScene extends Scene {
     this.t += dt;
 
     if (input.menuPressed('mute')) g.audio.toggleSound();
-    if (this.paused) { this.updatePause(); return; }
 
     if (this.over) {
       this.overT += dt; // real time, so this works during hit-pause and slow-mo
@@ -671,30 +625,5 @@ export class GameScene extends Scene {
       ctx.fillStyle = 'rgba(0,0,0,' + 0.5 * k + ')';
       ctx.fillRect(0, 0, 1280, 720);
     }
-    if (this.paused) this.drawPause(ctx);
-  }
-
-  drawPause(ctx) {
-    const theme = CONFIG.theme;
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(0, 0, 1280, 720);
-    roundRectPath(ctx, 440, 200, 400, 330, 22);
-    ctx.fillStyle = theme.paper;
-    ctx.fill();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = theme.ink;
-    ctx.stroke();
-    ctx.font = '900 46px ' + theme.font;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = theme.ink;
-    ctx.fillText('PAUSED', 640, 245);
-    for (let i = 0; i < PAUSE_ITEMS.length; i++) {
-      const text = i === 1 ? 'Sound: ' + (this.game.audio.enabled ? 'ON' : 'OFF') : PAUSE_ITEMS[i];
-      drawButton(ctx, PAUSE_RECTS[i], text, i === this.psel);
-    }
-    ctx.font = '700 16px ' + theme.font;
-    ctx.fillStyle = 'rgba(43,27,14,0.65)';
-    ctx.fillText('P / Esc resume  \u00B7  Q quit  \u00B7  M sound', 640, 512);
   }
 }

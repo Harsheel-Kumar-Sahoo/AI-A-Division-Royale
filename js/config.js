@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   title: 'AI-A DIVISION ROYALE',
-  version: '0.5.0 (Stage 5)',
+  version: '1.0.0',
   storagePrefix: 'schoolBrawl.v1.', // kept so existing settings and scores survive the rename
 
   debug: { hitboxes: false }, // true = draw hurtboxes (green) and attack hitboxes (red) in the arena
@@ -70,7 +70,7 @@ export const CONFIG = {
   classOptions: ['bruiser', 'speedster', 'thrower', 'prefect'],
 
   // attackCooldown doubles as attack speed: swing durations are scaled by attackCooldown / 0.4.
-  // defense is a damage multiplier (0.6 = takes 60% damage).
+  // defense is a damage multiplier (0.7 = takes 70% damage).
   // special.type picks the special's behaviour (see systems/combat.js):
   //   slam  = ground slam around the caster       (radius)
   //   dash  = instant dash that hits all in path   (dash = distance in px)
@@ -84,18 +84,18 @@ export const CONFIG = {
     },
     speedster: {
       label: 'Speedster', desc: 'Low HP, very fast, quick combos.',
-      hp: 90, speed: 380, jump: 960, damage: 7, attackCooldown: 0.22, defense: 1.0, ranged: false,
+      hp: 100, speed: 380, jump: 960, damage: 7, attackCooldown: 0.22, defense: 1.0, ranged: false,
       special: { type: 'dash', name: 'Hallway Dash', damage: 28, dash: 560, shake: 10 },
     },
     thrower: {
       label: 'Thrower', desc: 'Medium HP, throws books, chalk and paper planes.',
       hp: 120, speed: 270, jump: 900, damage: 9, attackCooldown: 0.4, defense: 1.0, ranged: true,
-      projectileDamage: 8, projectileSpeed: 620,
+      projectileDamage: 9, projectileSpeed: 620,
       special: { type: 'storm', name: 'Book Storm', damage: 32, radius: 340, count: 14, hitMul: 0.7, shake: 8 },
     },
     prefect: {
       label: 'Prefect', desc: 'Very high defense and a strong shield block.',
-      hp: 200, speed: 240, jump: 880, damage: 10, attackCooldown: 0.4, defense: 0.6, ranged: false,
+      hp: 180, speed: 240, jump: 880, damage: 10, attackCooldown: 0.4, defense: 0.7, ranged: false,
       blockBonus: 0.15,
       special: { type: 'order', name: 'Order In Class!', damage: 34, radius: 300, shield: 3, shake: 16 },
     },
@@ -201,7 +201,8 @@ export const CONFIG = {
     },
   },
 
-  duel: { rounds: 3, roundTime: 60, roundEndDelay: 2.0 },
+  // Duel mode: best of `rounds` (first to ceil(rounds / 2) wins), p1x / p2x = starting positions.
+  duel: { rounds: 3, roundTime: 60, roundEndDelay: 2.6, introTime: 1.7, p1x: 360, p2x: 920 },
   pools: { particles: 400, projectiles: 40 },
   highScores: { max: 5 },
   audio: { master: 0.6, sfx: 0.8, music: 0.35 },
@@ -227,7 +228,7 @@ export const CONFIG = {
         confirm: ['Enter', 'Space', 'KeyJ'],
         back: ['Escape', 'Backspace', 'KeyK'],
         pause: ['Escape', 'KeyP'],
-        tool: ['KeyT'],   // spare utility key (unused in survival)
+        tool: ['KeyT'],   // select screen: switch Player 2 between Human and Computer
         quit: ['KeyQ'],   // on pause screen
         mute: ['KeyM'],
       },
@@ -240,6 +241,10 @@ export const CONFIG = {
 
   defaults: {
     // bossMode: 'random' = a random classmate each boss wave; 'specific' = always settings.bossId (a roster id)
-    settings: { sound: true, music: true, difficulty: 'normal', bossMode: 'random', bossId: null, lastFighter: null },
+    // duelCpu: null = automatic (computer opponent on touch devices), true / false = remembered choice
+    settings: {
+      sound: true, music: true, difficulty: 'normal',
+      bossMode: 'random', bossId: null, lastFighter: null, duelCpu: null,
+    },
   },
 };
