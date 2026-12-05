@@ -4,6 +4,7 @@
     { "name": "Roll No. 1", "face": "rollno1.png", "className": "bruiser",   "color": "#e74c3c", "catchphrase": "Roll No.1 ?? PRESENT!!" },
     { "name": "Genius Rudra",  "face": "genius rudra.png", "className": "speedster", "color": "#f1c40f", "catchphrase": "Tech savvy" },
     { "name": "Ujjwal", "face": "ujj.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
+    { "name": "Devesh", "face": "devesh.jpg", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
     { "name": "Narendra", "face": "narendra.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
     { "name": "Dhruv", "face": "dhruv.png", "className": "bruiser",   "color": "#9b59b6", "catchphrase": "Almost an avenger" },
     { "name": "Shubh", "face": "shubh.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
