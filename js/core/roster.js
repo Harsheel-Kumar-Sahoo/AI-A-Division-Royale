@@ -1,7 +1,8 @@
 // roster.js - loads the fixed roster from data/roster.json and builds ready-to-use fighter objects:
 // crops each face photo to a square canvas (faceSize x faceSize), samples a skin tone for the arms,
 // and generates a cartoon face when a photo is missing.
-// Fighter = { id, name, className, color, catchphrase, face (canvas), hasPhoto, skin }.
+// Fighter = { id, name, className, color, catchphrase, transform, face (canvas), hasPhoto, skin }.
+// `transform` is null or 'gorilla' (turns into a gorilla at low HP, see CONFIG.forms).
 // Imports: CONFIG, utils. Exports: loadRoster.
 
 import { CONFIG } from '../config.js';
@@ -150,12 +151,16 @@ function normalize(list, warn) {
     const cls = String(c.className || c.class || '').toLowerCase();
     if (!CONFIG.classOptions.includes(cls)) warn(name + ': className "' + cls + '" is not valid, using bruiser.');
 
+    const tf = String(c.transform || '').toLowerCase();
+    if (tf && !CONFIG.forms[tf]) warn(name + ': transform "' + tf + '" is not known (try "gorilla").');
+
     out.push({
       id,
       name,
       className: CONFIG.classOptions.includes(cls) ? cls : 'bruiser',
       color: isHexColor(c.color) ? c.color : CONFIG.roster.defaultColor,
       catchphrase: String(c.catchphrase || '').slice(0, CONFIG.roster.catchphraseMax),
+      transform: CONFIG.forms[tf] ? tf : null,
       face: c.face,
       zoom: Number.isFinite(c.zoom) ? clamp(c.zoom, 1, 4) : 1,
       offsetX: Number.isFinite(c.offsetX) ? clamp(c.offsetX, -1, 1) : null,
@@ -190,7 +195,7 @@ async function buildFighter(c, warn) {
 
   return {
     id: c.id, name: c.name, className: c.className, color: c.color,
-    catchphrase: c.catchphrase, face, hasPhoto, skin: skin || CONFIG.sprite.skinDefault,
+    catchphrase: c.catchphrase, transform: c.transform, face, hasPhoto, skin: skin || CONFIG.sprite.skinDefault,
   };
 }
 

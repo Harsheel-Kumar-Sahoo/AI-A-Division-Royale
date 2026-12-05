@@ -1,16 +1,19 @@
-// fighter.js - base class for every combatant (player, wave enemies, later bosses):
-// movement + physics, state machine (idle/walk/jump/attack/block/hurt/special/ko), input buffer, stamina,
-// special meter, pickup buffs (speed / damage / shield) and sprite animation. Damage is resolved by
-// systems/combat.js; this class only changes its own state when told to (enterHurt, enterKO, guardBreak).
-// Imports: CONFIG, utils, SpriteAnimator, drawCharacter. Exports: Fighter.
+// fighter.js - base class for every combatant (player, wave enemies, bosses):
+// movement + physics, state machine (idle/walk/jump/attack/block/hurt/special/transform/ko), input buffer,
+// stamina, special meter, pickup buffs (speed / damage / shield), TRANSFORMATIONS (gorilla form at low HP,
+// for roster entries with "transform": "gorilla") and sprite animation. Damage is resolved by systems/combat.js;
+// this class only changes its own state when told to (enterHurt, enterKO, guardBreak).
+// Imports: CONFIG, utils, SpriteAnimator, drawCharacter, getSheet. Exports: Fighter.
 
 import { CONFIG } from '../config.js';
 import { approach, clamp } from '../utils.js';
 import { SpriteAnimator } from '../systems/sprite-animator.js';
 import { drawCharacter } from '../systems/draw-character.js';
+import { getSheet } from '../systems/sprite-factory.js';
 
 const C = CONFIG.combat;
 const A = CONFIG.arena;
+const FORM = CONFIG.forms.gorilla;
 const FRICTION = { hurt: 700, attack: 1400, special: 1800, ko: 600, block: 2600 };
 const TAU = Math.PI * 2;
 
@@ -46,15 +49,36 @@ export class Fighter {
     this.maxCombo = 0;
     this.fadeOnKO = false;
     this.keepFacing = false; // true = AI controls facing (moving backwards does not turn the fighter around)
-    this.aura = null;        // css colour of a pulsing ring under the feet (elite enemies)
+    this.aura = null;        // css colour of a pulsing ring under the feet (rage, gorilla form)
     this.showTag = true;
     this.tagSize = this.scale > 1 ? 20 : 16;
     this.hurtRect = { x: 0, y: 0, w: 0, h: 0 };
+
+    // transformation (gorilla form)
+    this.baseSheet = sheet;
+    this.baseScale = this.scale;
+    this.baseTagSize = this.tagSize;
+    this.form = null;        // null or 'gorilla'
+    this.formT = 0;
+    this.prevAura = null;
+    this.slamFlag = false;   // set when landing from a big jump in gorilla form (combat.js handles the stomp)
+    this.blastFired = false;
+    this.tf = null;
+    this.formSheet = null;
+    if (character.transform === 'gorilla') {
+      this.tf = { used: false };
+      this.formSheet = getSheet(character, 'gorilla');
+    }
 
     this.reset(opts.x === undefined ? 640 : opts.x, opts.facing || 1);
   }
 
   reset(x, facing) {
+    if (this.form) this.revertForm(true);
+    if (this.tf) this.tf.used = false;
+    this.slamFlag = false;
+    this.blastFired = false;
+
     this.x = x;
     this.y = A.floorY;
     this.vx = 0;
@@ -86,12 +110,22 @@ export class Fighter {
   // ---------- queries ----------
   get alive() { return this.state !== 'ko'; }
 
+  // Gorilla form fights with its fists even when the class normally throws.
+  get ranged() { return !!this.cls.ranged && !this.form; }
+
+  // The special this fighter would use right now.
+  get spec() { return this.form ? FORM.special : this.cls.special; }
+
   isInvulnerable() {
-    return this.invuln > 0 || this.state === 'special' || this.state === 'ko';
+    return this.invuln > 0 || this.state === 'special' || this.state === 'transform' || this.state === 'ko';
   }
 
-  moveMul() { return this.speedMul * (this.buffs.speed > 0 ? CONFIG.pickups.types.speed.mult : 1); }
-  damageMult() { return this.dmgMul * (this.buffs.damage > 0 ? CONFIG.pickups.types.damage.mult : 1); }
+  moveMul() {
+    return this.speedMul * (this.buffs.speed > 0 ? CONFIG.pickups.types.speed.mult : 1) * (this.form ? FORM.speedMul : 1);
+  }
+  damageMult() {
+    return this.dmgMul * (this.buffs.damage > 0 ? CONFIG.pickups.types.damage.mult : 1) * (this.form ? FORM.damageMul : 1);
+  }
 
   // Body rectangle used as the target for hits (reused object).
   hurtbox() {
@@ -126,7 +160,7 @@ export class Fighter {
   addMeter(n) { this.meter = clamp(this.meter + n * this.meterGain, 0, C.specialMax); }
 
   startAttack(kind) {
-    const type = kind === 'kick' && this.cls.ranged ? 'throw' : kind;
+    const type = kind === 'kick' && this.ranged ? 'throw' : kind;
     const def = C.attacks[type];
     const mul = clamp(this.cls.attackCooldown / 0.4, 0.5, 1.3);
     const total = (def.startup + def.active + def.recovery) * mul;
@@ -189,6 +223,56 @@ export class Fighter {
     }
   }
 
+  // ---------- transformation ----------
+  startTransform() {
+    const w = this.world;
+    this.tf.used = true;
+    this.form = 'gorilla';
+    this.formT = FORM.duration;
+    this.sheet = this.formSheet;
+    this.scale = this.baseScale * FORM.scale;
+    this.tagSize = this.baseTagSize + 4;
+    this.defMul *= FORM.defMul;
+    this.prevAura = this.aura;
+    this.aura = FORM.aura;
+    this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * FORM.healFrac));
+    this.meter = C.specialMax;
+    this.attack = null;
+    this.blastFired = false;
+    this.vx = 0;
+    this.invuln = 0;
+    this.flash = 0.3;
+    this.setState('transform');
+    this.stateTime = 0;
+    this.an.play('special', { restart: true, fit: FORM.transformTime });
+    if (w.audio) { w.audio.play('bossIntro'); w.audio.play('special'); }
+    if (w.camera) w.camera.shake(20, 0.7);
+    if (w.particles) {
+      w.particles.ring(this.x, this.y - 6, 260, { color: '#ffb347', life: 0.6, squash: 0.26, width: 12 });
+      w.particles.text(this.x, this.y - 250, 'GORILLA MODE!', { color: '#ffb347', size: 40, life: 1.5, vy: -50 });
+      w.particles.stars(this.x, this.y - 100, 10, '#ffb347');
+    }
+  }
+
+  revertForm(silent) {
+    if (!this.form) return;
+    this.form = null;
+    this.formT = 0;
+    this.sheet = this.baseSheet;
+    this.scale = this.baseScale;
+    this.tagSize = this.baseTagSize;
+    this.defMul /= FORM.defMul;
+    this.aura = this.prevAura;
+    this.prevAura = null;
+    if (!silent) {
+      const w = this.world;
+      if (w.particles) {
+        w.particles.dust(this.x, this.y, 8);
+        w.particles.text(this.x, this.y - 190, 'BACK TO NORMAL', { color: '#ffffff', size: 24, life: 1.0, vy: -60 });
+      }
+    }
+  }
+
   // ---------- update ----------
   update(dt) {
     this.time += dt;
@@ -200,6 +284,18 @@ export class Fighter {
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.combo = 0;
+    }
+
+    // gorilla form: run out of time -> normal again; low HP -> transform
+    if (this.form) {
+      this.formT -= dt;
+      if (this.formT <= 0 && this.state !== 'ko') this.revertForm(false);
+    } else if (this.tf && this.state !== 'ko') {
+      if (this.tf.used) {
+        if (this.hp > this.maxHp * FORM.rearmAbove) this.tf.used = false;
+      } else if (!this.isBoss && this.hp > 0 && this.hp <= this.maxHp * FORM.threshold) {
+        this.startTransform();
+      }
     }
 
     if (this.state === 'block') {
@@ -227,6 +323,14 @@ export class Fighter {
         this.stateTime += dt;
         this.friction(dt, FRICTION.special);
         if (this.stateTime >= C.specialDuration) this.setState(this.onGround ? 'idle' : 'jump');
+        break;
+      case 'transform':
+        this.stateTime += dt;
+        this.friction(dt, FRICTION.special);
+        if (this.stateTime >= FORM.transformTime) {
+          this.invuln = 0.4;
+          this.setState(this.onGround ? 'idle' : 'jump');
+        }
         break;
       case 'attack':
         this.updateAttack(dt);
@@ -290,11 +394,11 @@ export class Fighter {
     // Jump
     if (this.buf.jump > 0 && this.onGround) {
       this.buf.jump = 0;
-      this.vy = -this.jumpV;
+      this.vy = -this.jumpV * (this.form ? FORM.jumpMul : 1);
       this.onGround = false;
       this.y -= 1;
       if (w.audio) w.audio.play('jump');
-      if (w.particles) w.particles.dust(this.x, this.y, 4);
+      if (w.particles) w.particles.dust(this.x, this.y, this.form ? 8 : 4);
     }
 
     // Special
@@ -323,6 +427,7 @@ export class Fighter {
       if (!this.onGround && this.vy > 350) {
         if (w.particles) w.particles.dust(this.x, A.floorY, 5);
         if (w.audio) w.audio.play('land');
+        if (this.form && this.vy > 650 && this.state !== 'ko') this.slamFlag = true; // gorilla stomp
       }
       this.y = A.floorY;
       this.vy = 0;
@@ -337,7 +442,7 @@ export class Fighter {
     if (this.x > hi) { this.x = hi; if (this.vx > 0) this.vx = 0; }
   }
 
-  // States that start their own animation (attack, hurt, ko, special) are handled where they begin.
+  // States that start their own animation (attack, hurt, ko, special, transform) are handled where they begin.
   pickAnimation() {
     switch (this.state) {
       case 'idle': this.an.play('idle'); break;
@@ -357,7 +462,7 @@ export class Fighter {
     const s = this.scale;
     const alive = this.state !== 'ko';
 
-    // pulsing ring under the feet (elite enemies)
+    // pulsing ring under the feet (rage, gorilla form)
     if (this.aura && alive) {
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
       ctx.save();

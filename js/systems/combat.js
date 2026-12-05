@@ -1,6 +1,7 @@
 // combat.js - hit detection and damage resolution: melee hitboxes, projectiles, the four class specials (slam,
-// dash, book storm, shield shockwave), blocking, shield pickup, knockback, hit-stun chains, boss super armor,
-// combos, special meter gain, and all the hit effects (stars, numbers, shake, hit-pause, sound).
+// dash, book storm, shield shockwave), the gorilla transformation blast and landing stomp, blocking, shield
+// pickup, knockback, hit-stun chains, boss super armor, combos, special meter gain, and all the hit effects
+// (stars, numbers, shake, hit-pause, sound).
 // Fighters are told what happened via enterHurt / enterKO / guardBreak (or absorb() for armored bosses).
 // Imports: CONFIG, utils. Exports: Combat.
 
@@ -9,6 +10,7 @@ import { rectsOverlap, sign, pick, rand, clamp } from '../utils.js';
 
 const C = CONFIG.combat;
 const A = CONFIG.arena;
+const FORM = CONFIG.forms.gorilla;
 const PROJECTILE_KINDS = ['book', 'chalk', 'plane'];
 
 export class Combat {
@@ -46,6 +48,13 @@ export class Combat {
       } else if (f.state === 'special' && !f.specialFired && f.stateTime >= C.specialFireTime) {
         f.specialFired = true;
         this.doSpecial(f, fighters);
+      } else if (f.state === 'transform' && !f.blastFired && f.stateTime >= FORM.blastTime) {
+        f.blastFired = true;
+        this.transformBlast(f, fighters);
+      }
+      if (f.slamFlag) {
+        f.slamFlag = false;
+        this.landSlam(f, fighters);
       }
     }
     this.updateProjectiles(dt, fighters);
@@ -111,9 +120,41 @@ export class Combat {
     }
   }
 
+  // ---------- gorilla form ----------
+  // The roar shockwave that goes off during the transformation.
+  transformBlast(f, all) {
+    const s = f.scale;
+    const r = FORM.blastRadius;
+    const ps = this.particles;
+    ps.ring(f.x, f.y - 6, r, { color: '#ffb347', life: 0.6, squash: 0.26, width: 14 });
+    ps.ring(f.x, f.y - 6, r * 0.6, { color: '#fff7c2', life: 0.45, squash: 0.26, width: 9 });
+    ps.dust(f.x, f.y, 12);
+    ps.stars(f.x, f.y - 100 * s, 8, '#ffb347');
+    this.camera.shake(18, 0.6);
+    this.camera.hitPause(0.08);
+    if (this.audio) this.audio.play('special');
+    for (const t of this.foes(f, all)) {
+      if (Math.abs(t.x - f.x) > r || Math.abs(t.y - f.y) > C.specialReachY) continue;
+      this.applyHit(f, t, { base: FORM.blastDamage, kb: 'heavy', kind: 'special', launch: true, sfx: 'kick' });
+    }
+  }
+
+  // Stomp when a gorilla lands from a big jump: small shockwave that hits grounded enemies nearby.
+  landSlam(f, all) {
+    const r = FORM.landRadius;
+    const ps = this.particles;
+    ps.ring(f.x, f.y - 4, r, { color: '#e2d6b8', life: 0.35, squash: 0.25, width: 8 });
+    ps.dust(f.x, f.y, 8);
+    this.camera.shake(7, 0.25);
+    for (const t of this.foes(f, all)) {
+      if (!t.onGround || Math.abs(t.x - f.x) > r) continue;
+      this.applyHit(f, t, { base: FORM.landDamage, kb: 'light', kind: 'melee', sfx: 'hit' });
+    }
+  }
+
   // ---------- class specials ----------
   doSpecial(f, all) {
-    const sp = f.cls.special;
+    const sp = f.spec || f.cls.special;
     const s = f.scale;
     this.particles.text(f.x, f.y - 205 * s, sp.name.toUpperCase() + '!', { color: '#ffd93d', size: 34, life: 1.1, vy: -60 });
     this.camera.shake(sp.shake, 0.55);
@@ -131,7 +172,7 @@ export class Combat {
     return all.filter((t) => t.team !== f.team && t.state !== 'ko');
   }
 
-  // Bruiser: Detention Slam - ground shockwave with flying debris
+  // Bruiser: Detention Slam (and the Gorilla Pound) - ground shockwave with flying debris
   specialSlam(f, all, sp) {
     const s = f.scale;
     const r = sp.radius * s;

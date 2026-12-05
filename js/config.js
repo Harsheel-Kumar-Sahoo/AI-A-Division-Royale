@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   title: 'AI-A DIVISION ROYALE',
-  version: '1.0.0',
+  version: '1.1.0',
   storagePrefix: 'schoolBrawl.v1.', // kept so existing settings and scores survive the rename
 
   debug: { hitboxes: false }, // true = draw hurtboxes (green) and attack hitboxes (red) in the arena
@@ -43,6 +43,13 @@ export const CONFIG = {
       speedster: { torsoW: 30, torsoH: 48, limb: 10, leg: 12 },
       thrower:   { torsoW: 36, torsoH: 50, limb: 12, leg: 14 },
       prefect:   { torsoW: 40, torsoH: 52, limb: 12, leg: 14 },
+    },
+    // Gorilla body (used by the "gorilla" transformation). Bigger frames because the arms are long.
+    gorilla: {
+      frameW: 192, frameH: 196,
+      build: { torsoW: 62, torsoH: 58, limb: 19, leg: 18 },
+      legs: [24, 24], arms: [27, 29], neck: 16, hunch: 12,
+      fur: '#4a3a34', hand: '#2f2522', chest: '#8b7468', foot: '#2f2522',
     },
     animations: {
       idle:    { frames: 4, fps: 6,  loop: true },
@@ -98,6 +105,29 @@ export const CONFIG = {
       hp: 180, speed: 240, jump: 880, damage: 10, attackCooldown: 0.4, defense: 0.7, ranged: false,
       blockBonus: 0.15,
       special: { type: 'order', name: 'Order In Class!', damage: 34, radius: 300, shield: 3, shake: 16 },
+    },
+  },
+
+  // Transformations: a roster entry with "transform": "gorilla" turns into this form when its HP gets low.
+  forms: {
+    gorilla: {
+      threshold: 0.3,          // transforms when HP <= 30% of max HP
+      rearmAbove: 0.65,        // after turning back, it can trigger again once HP is above this fraction
+      duration: 25,            // seconds in gorilla form
+      healFrac: 0.35,          // heals this fraction of max HP on transforming
+      scale: 1.35,             // body size multiplier
+      damageMul: 1.7,
+      speedMul: 1.25,
+      jumpMul: 1.3,
+      defMul: 0.8,             // damage taken multiplier (0.8 = 20% less)
+      transformTime: 1.0,      // invulnerable roar
+      blastTime: 0.5,          // when the roar shockwave goes off
+      blastDamage: 14,
+      blastRadius: 320,
+      landDamage: 8,           // stomp when landing from a big jump
+      landRadius: 170,
+      aura: '#ffb347',
+      special: { type: 'slam', name: 'Gorilla Pound', damage: 55, radius: 380, shake: 26 },
     },
   },
 

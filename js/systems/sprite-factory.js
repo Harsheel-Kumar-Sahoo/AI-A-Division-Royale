@@ -1,13 +1,15 @@
 // sprite-factory.js - builds a real sprite sheet for each fighter (all 10 animations, 36 frames) from
 // skeleton poses: thick comic outline, class outfit, face photo in the head, skin-toned hands.
-// Sheets are built lazily on first use and cached. Sprites face RIGHT (draw-character flips them).
-// Imports: CONFIG, utils. Exports: SpriteFactory, LAYOUT.
+// Also builds the GORILLA form sheet (fur, long arms, hunched back, same face) for fighters with a transform.
+// Sheets are built lazily on first use and cached in one shared cache. Sprites face RIGHT (draw-character flips them).
+// Imports: CONFIG, utils. Exports: SpriteFactory, getSheet, LAYOUT.
 
 import { CONFIG } from '../config.js';
 import { roundRectPath } from '../utils.js';
 
 const SP = CONFIG.sprite;
 const D2R = Math.PI / 180;
+const TAU = Math.PI * 2;
 const INK = CONFIG.theme.ink;
 
 // ---------- sheet layout: frames are packed in reading order ----------
@@ -106,16 +108,21 @@ function shade(hex, amt) {
 }
 
 // ---------- the figure ----------
+// ch.form === 'gorilla' draws the gorilla body instead of the class outfit (same face on the head).
 function drawFigure(ctx, ch, pose, cell) {
-  const b = SP.build[ch.className] || SP.build.bruiser;
-  const [L1, L2] = SP.dims.legs;
-  const [A1, A2] = SP.dims.arms;
-  const NECK = SP.dims.neck;
+  const G = ch.form === 'gorilla';
+  const GS = SP.gorilla;
+  const b = G ? GS.build : (SP.build[ch.className] || SP.build.bruiser);
+  const [L1, L2] = G ? GS.legs : SP.dims.legs;
+  const [A1, A2] = G ? GS.arms : SP.dims.arms;
+  const NECK = G ? GS.neck : SP.dims.neck;
   const HR = SP.dims.headRadius;
   const OL = SP.outline;
-  const shirt = ch.color;
-  const skin = ch.skin;
-  const pants = SP.pantsColor;
+  const shirt = G ? GS.fur : ch.color;
+  const skin = G ? GS.hand : ch.skin;          // hands (and arms for people)
+  const foreArm = G ? GS.fur : ch.skin;        // lower arm colour
+  const pants = G ? GS.fur : SP.pantsColor;
+  const shoe = G ? GS.foot : SP.shoeColor;
   const r = (d) => d * D2R;
 
   // --- solve the skeleton (relative to the hip) ---
@@ -128,7 +135,7 @@ function drawFigure(ctx, ch, pose, cell) {
   const lb = solveLeg(pose.legB);
   const lowest = Math.max(lf.f.y, lb.f.y);
   const hip = { x: 0, y: -(lowest + SP.shoeHeight) }; // grounds the lowest foot automatically
-  const lean = r(pose.lean);
+  const lean = r(pose.lean + (G ? GS.hunch : 0));
   const sh = { x: hip.x + Math.sin(lean) * b.torsoH, y: hip.y - Math.cos(lean) * b.torsoH };
   const head = {
     x: sh.x + Math.sin(lean) * NECK + pose.head[0],
@@ -164,9 +171,9 @@ function drawFigure(ctx, ch, pose, cell) {
   const drawArm = (arm) => {
     path3(arm.s, arm.e, arm.w, b.limb + OL * 2, INK);
     seg(arm.s, arm.e, b.limb, shirt);
-    seg(arm.e, arm.w, b.limb - 1, skin);
+    seg(arm.e, arm.w, b.limb - 1, foreArm);
     ctx.beginPath();
-    ctx.arc(arm.w.x, arm.w.y, b.limb * 0.62 + 1, 0, Math.PI * 2);
+    ctx.arc(arm.w.x, arm.w.y, b.limb * 0.62 + 1, 0, TAU);
     ctx.fillStyle = skin;
     ctx.fill();
     ctx.lineWidth = OL - 1;
@@ -179,8 +186,8 @@ function drawFigure(ctx, ch, pose, cell) {
     path3(hip, k, f, b.leg + OL * 2, INK);
     seg(hip, k, b.leg, pants);
     seg(k, f, b.leg - 1, pants);
-    roundRectPath(ctx, f.x - 6, f.y - 2, 20, SP.shoeHeight + 3, 4);
-    ctx.fillStyle = SP.shoeColor;
+    roundRectPath(ctx, f.x - 6, f.y - 2, G ? 26 : 20, SP.shoeHeight + 3, 4);
+    ctx.fillStyle = shoe;
     ctx.fill();
     ctx.lineWidth = OL - 1;
     ctx.strokeStyle = INK;
@@ -209,7 +216,7 @@ function drawFigure(ctx, ch, pose, cell) {
   ctx.lineJoin = 'round';
 
   // 1. backpack (thrower), behind everything
-  if (ch.className === 'thrower') {
+  if (ch.className === 'thrower' && !G) {
     inTorso(() => {
       roundRectPath(ctx, -b.torsoW / 2 - 11, -b.torsoH + 4, 18, 34, 7);
       fillOutline('#7a4a24');
@@ -231,7 +238,24 @@ function drawFigure(ctx, ch, pose, cell) {
     fillOutline(shirt);
 
     const cy = -b.torsoH * 0.5;
-    if (ch.className === 'bruiser') {
+    if (G) {
+      ctx.beginPath();
+      ctx.ellipse(4, cy + 2, b.torsoW * 0.3, b.torsoH * 0.3, 0, 0, TAU);
+      ctx.fillStyle = GS.chest;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.strokeStyle = shade(GS.fur, -0.45); // fur tufts
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) {
+        const fx = -b.torsoW / 2 + 7 + i * 6;
+        ctx.beginPath();
+        ctx.moveTo(fx, -b.torsoH + 4);
+        ctx.lineTo(fx - 3, -b.torsoH + 13);
+        ctx.stroke();
+      }
+    } else if (ch.className === 'bruiser') {
       ctx.fillStyle = shade(shirt, -0.3);
       ctx.fillRect(-b.torsoW / 2 + 3, cy - 3, b.torsoW - 6, 7);
     } else if (ch.className === 'speedster') {
@@ -267,7 +291,7 @@ function drawFigure(ctx, ch, pose, cell) {
       ctx.strokeStyle = INK;
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(-9, cy - 2, 4.5, 0, Math.PI * 2);
+      ctx.arc(-9, cy - 2, 4.5, 0, TAU);
       ctx.fillStyle = '#ffd93d';
       ctx.fill();
       ctx.lineWidth = 1.5;
@@ -279,14 +303,15 @@ function drawFigure(ctx, ch, pose, cell) {
   drawLeg(lf);
 
   // 6. neck + head
-  seg(sh, head, 14 + OL * 2, INK);
-  seg(sh, head, 14, skin);
+  const neckW = G ? 26 : 14;
+  seg(sh, head, neckW + OL * 2, INK);
+  seg(sh, head, neckW, G ? GS.fur : skin);
 
   ctx.save();
   ctx.translate(head.x, head.y);
   ctx.rotate(pose.head[2] * D2R);
 
-  if (ch.className === 'speedster') { // headband tails behind the head
+  if (ch.className === 'speedster' && !G) { // headband tails behind the head
     ctx.fillStyle = '#e63946';
     ctx.lineWidth = 2;
     ctx.strokeStyle = INK;
@@ -301,15 +326,42 @@ function drawFigure(ctx, ch, pose, cell) {
     }
   }
 
+  if (G) { // gorilla ears and a ring of fur around the face
+    for (const ex of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(ex * (HR + 2), 2, 9, 0, TAU);
+      ctx.fillStyle = GS.hand;
+      ctx.fill();
+      ctx.lineWidth = OL - 1;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, -3, HR + 7, 0, TAU);
+    ctx.fillStyle = GS.fur;
+    ctx.fill();
+    ctx.lineWidth = OL;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  }
+
   ctx.beginPath();
-  ctx.arc(0, 0, HR, 0, Math.PI * 2);
+  ctx.arc(0, 0, HR, 0, TAU);
   ctx.fillStyle = skin;
   ctx.fill();
 
   ctx.save();
   ctx.clip();
   ctx.drawImage(ch.face, -HR, -HR, HR * 2, HR * 2);
-  if (ch.className === 'speedster') {
+  if (G) { // heavy fur brow over the forehead
+    ctx.fillStyle = GS.fur;
+    ctx.beginPath();
+    ctx.ellipse(0, -HR * 1.02, HR * 1.05, HR * 0.42, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(-HR, -HR * 0.6, HR * 2, 4);
+  }
+  if (ch.className === 'speedster' && !G) {
     ctx.fillStyle = '#e63946';
     ctx.fillRect(-HR, -HR * 0.62, HR * 2, 10);
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
@@ -332,7 +384,7 @@ function drawFigure(ctx, ch, pose, cell) {
   ctx.restore();
 
   ctx.beginPath();
-  ctx.arc(0, 0, HR, 0, Math.PI * 2);
+  ctx.arc(0, 0, HR, 0, TAU);
   ctx.lineWidth = OL + 1;
   ctx.strokeStyle = INK;
   ctx.stroke();
@@ -340,7 +392,7 @@ function drawFigure(ctx, ch, pose, cell) {
 
   // 7. front arm (+ prefect shield while blocking)
   drawArm(af);
-  if (ch.className === 'prefect' && pose.block) {
+  if (ch.className === 'prefect' && pose.block && !G) {
     const sx = af.w.x + 10, sy = af.w.y - 4;
     ctx.beginPath();
     ctx.moveTo(sx - 15, sy - 22);
@@ -351,7 +403,7 @@ function drawFigure(ctx, ch, pose, cell) {
     ctx.closePath();
     fillOutline('#4aa3ff');
     ctx.beginPath();
-    ctx.arc(sx, sy - 2, 7, 0, Math.PI * 2);
+    ctx.arc(sx, sy - 2, 7, 0, TAU);
     ctx.fillStyle = '#ffd93d';
     ctx.fill();
     ctx.lineWidth = 2;
@@ -363,10 +415,12 @@ function drawFigure(ctx, ch, pose, cell) {
 }
 
 // ---------- sheet builder ----------
-function buildSheet(ch) {
+function buildSheet(ch, form) {
+  const G = form === 'gorilla';
   const k = SP.sheetScale;
-  const fw = SP.frameW;
-  const fh = SP.frameH;
+  const fw = G ? SP.gorilla.frameW : SP.frameW;
+  const fh = G ? SP.gorilla.frameH : SP.frameH;
+  const fig = form ? Object.assign({}, ch, { form }) : ch;
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(LAYOUT.cols * fw * k);
   cv.height = Math.ceil(LAYOUT.rows * fh * k);
@@ -385,7 +439,7 @@ function buildSheet(ch) {
       ctx.beginPath();
       ctx.rect(0, 0, fw, fh);
       ctx.clip();
-      drawFigure(ctx, ch, poses[Math.min(i, poses.length - 1)], { cx: fw / 2, gy: fh - SP.groundPad });
+      drawFigure(ctx, fig, poses[Math.min(i, poses.length - 1)], { cx: fw / 2, gy: fh - SP.groundPad });
       ctx.restore();
     }
   }
@@ -393,19 +447,23 @@ function buildSheet(ch) {
   return { canvas: cv, anims: LAYOUT.anims, fw, fh, cols: LAYOUT.cols, scale: k, charId: ch.id };
 }
 
-export class SpriteFactory {
-  constructor() { this.cache = new Map(); }
+// One shared cache for every sheet: key = fighter id, plus ":gorilla" for the transformed body.
+const CACHE = new Map();
 
-  // Returns the (cached) sprite sheet for a fighter from the roster.
-  get(character) {
-    let sheet = this.cache.get(character.id);
-    if (!sheet) {
-      sheet = buildSheet(character);
-      this.cache.set(character.id, sheet);
-    }
-    return sheet;
+// form: undefined / null = the normal body, 'gorilla' = the gorilla body
+export function getSheet(character, form) {
+  const key = character.id + (form ? ':' + form : '');
+  let sheet = CACHE.get(key);
+  if (!sheet) {
+    sheet = buildSheet(character, form || null);
+    CACHE.set(key, sheet);
   }
+  return sheet;
+}
 
-  has(character) { return this.cache.has(character.id); }
-  clear() { this.cache.clear(); }
+export class SpriteFactory {
+  // Returns the (cached) sprite sheet for a fighter from the roster.
+  get(character, form) { return getSheet(character, form); }
+  has(character, form) { return CACHE.has(character.id + (form ? ':' + form : '')); }
+  clear() { CACHE.clear(); }
 }

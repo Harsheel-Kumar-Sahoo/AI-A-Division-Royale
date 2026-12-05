@@ -1,5 +1,5 @@
 {
-  "_help": "Add one entry per fighter. face = file name inside data/faces/ (e.g. \"aarav.jpg\"), or null for a cartoon face. className: bruiser | speedster | thrower | prefect. Optional: zoom (1-4), offsetX / offsetY (-1 to 1) to adjust the face crop, skin (hex) for arm color. Min 2, max 24 fighters.",
+  "_help": "Add one entry per fighter. face = file name inside data/faces/ (e.g. \"playername.jpg\"), or null for a cartoon face. className: bruiser | speedster | thrower | prefect. Optional: zoom (1-4), offsetX / offsetY (-1 to 1) to adjust the face crop, skin (hex) for arm color. Min 2, max 24 fighters.",
   "characters": [
     { "name": "Roll No. 1", "face": "rollno1.png", "className": "bruiser",   "color": "#e74c3c", "catchphrase": "Roll No.1 ?? PRESENT!!" },
     { "name": "Genius Rudra",  "face": "genius rudra.png", "className": "speedster", "color": "#f1c40f", "catchphrase": "Tech savvy" },
@@ -12,7 +12,7 @@
     { "name": "Shubham", "face": "shubham.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
     { "name": "Mitul", "face": "mitul.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
     { "name": "Manthan",  "face": "manthan.jpg", "className": "speedster", "color": "#f1c40f", "catchphrase": "Tech savvy" },
-    { "name": "Siyaar",  "face": "adarsh.png", "className": "thrower",   "color": "#e67e22", "catchphrase": "Bas extra classes lagwata hai" },
+    { "name": "Siyaar", "face": "adarsh.png", "className": "bruiser", "color": "#e74c3c", "catchphrase": "Bas extra classes lagwaataa hai!!", "transform": "gorilla" },
     { "name": "Yash", "face": "yash.png", "className": "prefect",   "color": "#2ecc71", "catchphrase": "Political backing" },
     { "name": "Mayank", "face": "mayank.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" },
     { "name": "Himanshu", "face": "himanshu.png", "className": "thrower",   "color": "#3498db", "catchphrase": "All rounder" }
